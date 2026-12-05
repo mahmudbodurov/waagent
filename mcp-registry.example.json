@@ -1,0 +1,52 @@
+{
+  "servers": [
+    {
+      "name": "fs",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "enabled": true,
+      "experts": ["files"]
+    },
+    {
+      "name": "apple-shortcuts",
+      "command": "npx",
+      "args": ["-y", "mcp-server-apple-shortcuts"],
+      "enabled": false,
+      "experts": ["macos"]
+    },
+    {
+      "name": "playwright",
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest", "--headless"],
+      "enabled": true
+    },
+    {
+      "name": "codex",
+      "command": "npx",
+      "args": ["-y", "codex-mcp-server"],
+      "enabled": false,
+      "experts": []
+    },
+    {
+      "name": "sys-info",
+      "command": "npx",
+      "args": ["-y", "@system-info/mcp-server"],
+      "enabled": false,
+      "experts": []
+    },
+    {
+      "name": "everything",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-everything"],
+      "enabled": false,
+      "experts": []
+    },
+    {
+      "name": "memo",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "enabled": false,
+      "experts": []
+    }
+  ]
+}

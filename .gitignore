@@ -1,0 +1,32 @@
+node_modules/
+geekbot_sessions/
+groups/
+.env
+logs/
+todos.json
+watch.json
+schedule.json
+dm-config.json
+*.qr.png
+history.db*
+*.migrated
+shell-sandbox/
+.kernels/
+.kernel-release.json
+generated/
+reasonix-projects.json
+
+# OS / IDE / tooling
+.DS_Store
+.idea/
+.vscode/
+.qodo/
+
+# Local backups and private notes
+*.bak
+FINDINGS.md
+REASONIX-PLAN.md
+qurban-arastirmasi.md
+zoho_mcp_guide.md
+searxng/.env
+mcp-registry.json

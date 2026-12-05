@@ -1,0 +1,7 @@
+const MAX_CONTENT_CHARS = 180000;
+const DEFAULT_DEEP_RESEARCH_DEPTH = 'high';
+
+module.exports = {
+    DEFAULT_DEEP_RESEARCH_DEPTH,
+    MAX_CONTENT_CHARS
+};

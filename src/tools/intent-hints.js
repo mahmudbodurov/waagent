@@ -1,0 +1,88 @@
+const INTENT_HINTS = [
+  {
+    names: ['get_weather'],
+    terms: ['weather', 'temperature', 'rain', 'sun', 'hava', 'temperatur', 'yagis']
+  },
+  {
+    names: ['get_currency', 'convert_currency'],
+    terms: ['currency', 'exchange', 'rate', 'usd', 'eur', 'try', 'azn', 'dollar', 'manat', 'mezene']
+  },
+  {
+    names: ['get_news', 'search_web', 'deep_research'],
+    terms: ['news', 'headline', 'current', 'latest', 'xeber', 'son', 'gundem']
+  },
+  {
+    names: ['search_web', 'deep_research', 'fetch_url', 'read_webpage'],
+    terms: [
+      'search',
+      'google',
+      'verify',
+      'check',
+      'internet',
+      'url',
+      'webpage',
+      'axtar',
+      'yoxla',
+      'arasdir'
+    ]
+  },
+  {
+    names: ['send_image', 'generate_image'],
+    terms: ['image', 'photo', 'picture', 'draw', 'generate', 'sekil', 'foto']
+  },
+  {
+    names: ['send_file'],
+    terms: ['file', 'document', 'pdf', 'csv', 'txt', 'json', 'fayl']
+  },
+  {
+    names: ['send_voice'],
+    terms: ['voice', 'audio', 'speak', 'read aloud', 'ses', 'danis', 'oxu']
+  },
+  {
+    names: ['get_chat_history'],
+    terms: ['history', 'previous', 'earlier', 'said', 'sent', 'chat', 'evvel', 'demis', 'atmis']
+  },
+  {
+    names: ['save_memory', 'search_memory', 'get_memory', 'update_memory', 'delete_memory'],
+    terms: ['remember', 'memory', 'forget', 'preference', 'yadda', 'unut']
+  },
+  {
+    names: [
+      'create_scheduled_message',
+      'create_scheduled_task',
+      'create_recurring_task',
+      'reschedule_scheduled_job',
+      'list_scheduled_jobs'
+    ],
+    terms: ['schedule', 'remind', 'later', 'tomorrow', 'recurring', 'xatirlat', 'sabah', 'saat']
+  },
+  {
+    names: [
+      'create_product_watch',
+      'create_market_watch',
+      'list_watches',
+      'check_watch_now',
+      'get_watch_history',
+      'predict_watch'
+    ],
+    terms: ['watch', 'monitor', 'track', 'stock', 'price', 'crypto', 'share', 'izle', 'qiymet']
+  },
+  {
+    names: ['get_token_usage'],
+    terms: ['token', 'usage', 'cost', 'cache', 'inputtokens', 'outputtokens']
+  },
+  {
+    names: ['execute_command'],
+    terms: ['shell', 'terminal', 'command', 'run command', 'execute', 'komanda']
+  },
+  {
+    names: ['ask_opinion', 'ask_codex', 'ask_gemini'],
+    terms: ['opinion', 'second opinion', 'codex', 'gemini', 'another ai']
+  },
+  {
+    names: ['list_playbooks', 'get_playbook', 'save_playbook', 'set_playbook_enabled'],
+    terms: ['playbook', 'skill', 'workflow']
+  }
+];
+
+module.exports = { INTENT_HINTS };

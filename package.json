@@ -1,0 +1,53 @@
+{
+  "name": "wpbot",
+  "version": "1.0.0",
+  "description": "WhatsApp-native LLM assistant with tools, MCP, memory, playbooks, schedules, and provider fallback",
+  "main": "index.js",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "doctor": "node scripts/setup.js --check",
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "prepare": "husky",
+    "checkstyle": "npm run lint && npm run format:check",
+    "lint": "eslint . --ext .js",
+    "lint:fix": "eslint . --ext .js --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node tests/agent-features.test.js && node tests/self-dev-manager.test.js && node tests/kernel-smoke.test.js && node tests/token-usage.test.js && node tests/history-tool-context.test.js && node tests/history-message-key-format.test.js && node tests/group-name.test.js && node tests/group-sticker-path.test.js && node tests/dm-allowed-users.test.js && node tests/deep-research.test.js && node tests/search-service.test.js && node tests/provider-router.test.js && node tests/opencode-provider.test.js && node tests/deepseek-provider.test.js && node tests/cli-providers.test.js && node tests/resilience.test.js && node tests/weather-service.test.js && node tests/scheduled-delivery.test.js && node tests/reclaim-stale-jobs.test.js && node tests/group-schedule.test.js && node tests/chat-turn-lock.test.js && node tests/semantic-tool-selection.test.js && node tests/tool-discovery.test.js && node tests/llm-final-answer-guard.test.js && node tests/tool-call-dedupe.test.js && node tests/text-tool-call.test.js && node tests/playbook-router.test.js && node tests/llm-trigger-queue.test.js && node tests/setup-script.test.js",
+    "test:model-arena": "node tests/model-arena.js"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@whiskeysockets/baileys": "^6.7.9",
+    "better-sqlite3": "^12.9.0",
+    "dotenv": "^17.4.2",
+    "pino": "^8.20.0",
+    "playwright": "^1.59.1",
+    "qrcode-terminal": "^0.12.0",
+    "sharp": "^0.34.5"
+  },
+  "license": "Apache-2.0",
+  "lint-staged": {
+    "*.js": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml,css,html}": [
+      "prettier --write"
+    ]
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.4.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-prettier": "^5.5.5",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.0.5",
+    "prettier": "^3.8.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

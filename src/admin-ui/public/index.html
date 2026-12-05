@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1" name="viewport"/>
+    <title>wpbot admin</title>
+    <link href="/styles.css" rel="stylesheet"/>
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">w</div>
+            <div>
+                <h1>wpbot admin</h1>
+                <p id="connectionLabel">Locked</p>
+            </div>
+        </div>
+        <nav class="nav">
+            <button class="nav-item active" data-view="groups">Groups</button>
+            <button class="nav-item" data-view="dms">DMs</button>
+            <button class="nav-item" data-view="usage">Usage</button>
+            <button class="nav-item" data-view="mcp">Tools</button>
+            <button class="nav-item" data-view="scheduled">Scheduled</button>
+            <button class="nav-item" data-view="health">Health</button>
+            <button class="nav-item" data-view="logs">Logs</button>
+            <button class="nav-item" data-view="facts">Facts</button>
+        </nav>
+        <button class="ghost-button" id="refreshButton" type="button">Refresh</button>
+    </aside>
+
+    <main class="main">
+        <section class="login-panel" id="loginPanel">
+            <form class="login-form" id="loginForm">
+                <h2>Admin token</h2>
+                <div class="field-row">
+                    <input
+                            autocomplete="current-password"
+                            id="tokenInput"
+                            placeholder="ADMIN_UI_TOKEN"
+                            required
+                            type="password"
+                    />
+                    <button type="submit">Unlock</button>
+                </div>
+                <p class="status-text" id="loginStatus"></p>
+            </form>
+        </section>
+
+        <section class="content-panel hidden" id="contentPanel">
+            <div class="topbar">
+                <div>
+                    <h2 id="viewTitle">Groups</h2>
+                    <p id="viewSummary"></p>
+                </div>
+                <div class="status-pill" id="saveStatus">Idle</div>
+            </div>
+
+            <section class="view active-view" id="groupsView"></section>
+            <section class="view" id="groupDetailView"></section>
+            <section class="view" id="dmDetailView"></section>
+            <section class="view" id="dmsView"></section>
+            <section class="view" id="usageView"></section>
+            <section class="view" id="mcpView"></section>
+            <section class="view" id="scheduledView"></section>
+            <section class="view" id="healthView"></section>
+            <section class="view" id="logsView"></section>
+            <section class="view" id="factsView"></section>
+        </section>
+    </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

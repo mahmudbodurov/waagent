@@ -1,0 +1,106 @@
+{
+  "tools": {
+    "read_webpage": {
+      "enabled": false
+    },
+    "get_weather": {
+      "enabled": true
+    },
+    "get_currency": {
+      "enabled": true
+    },
+    "convert_currency": {
+      "enabled": true
+    },
+    "get_news": {
+      "enabled": true
+    },
+    "search_web": {
+      "enabled": true
+    },
+    "deep_research": {
+      "enabled": true
+    },
+    "fetch_url": {
+      "enabled": false
+    },
+    "ask_gemini": {
+      "enabled": false
+    },
+    "get_chat_history": {
+      "enabled": true
+    },
+    "save_memory": {
+      "enabled": true
+    },
+    "search_memory": {
+      "enabled": true
+    },
+    "get_memory": {
+      "enabled": true
+    },
+    "update_memory": {
+      "enabled": true
+    },
+    "delete_memory": {
+      "enabled": true
+    },
+    "send_image": {
+      "enabled": true
+    },
+    "list_playbooks": {
+      "enabled": true
+    },
+    "get_playbook": {
+      "enabled": true
+    },
+    "save_playbook": {
+      "enabled": true
+    },
+    "set_playbook_enabled": {
+      "enabled": true
+    },
+    "wait": {
+      "enabled": true
+    },
+    "create_scheduled_message": {
+      "enabled": true
+    },
+    "list_scheduled_jobs": {
+      "enabled": true
+    },
+    "create_product_watch": {
+      "enabled": true
+    },
+    "create_market_watch": {
+      "enabled": true
+    },
+    "list_watches": {
+      "enabled": true
+    },
+    "delete_watch": {
+      "enabled": true
+    },
+    "check_watch_now": {
+      "enabled": true
+    },
+    "get_watch_history": {
+      "enabled": true
+    },
+    "predict_watch": {
+      "enabled": true
+    },
+    "get_token_usage": {
+      "enabled": true
+    },
+    "execute_command": {
+      "enabled": true
+    },
+    "ask_codex": {
+      "enabled": false
+    },
+    "set_sulk_state": {
+      "enabled": true
+    }
+  }
+}
