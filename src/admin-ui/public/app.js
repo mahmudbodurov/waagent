@@ -150,6 +150,55 @@ function renderDeepSeekControls(scope, id, provider, deepseek = {}) {
     `;
 }
 
+// ── Bulk selection ──
+function selectHeader(kind) {
+  return `<th class="select-cell"><input aria-label="Select all" class="js-select-all" data-kind="${kind}" type="checkbox"></th>`;
+}
+
+function selectCell(kind, id, disabled = false) {
+  return `<td class="select-cell"><input aria-label="Select" class="js-select" data-kind="${kind}" data-id="${escapeHtml(String(id))}" type="checkbox" ${disabled ? 'disabled' : ''}></td>`;
+}
+
+function bulkBar(kind, label = 'Delete selected') {
+  return `
+        <div class="bulk-bar">
+            <span class="meta-line js-bulk-count" data-kind="${kind}">0 selected</span>
+            <button class="small-button danger-light js-bulk-delete" data-kind="${kind}" disabled type="button">${escapeHtml(label)}</button>
+        </div>`;
+}
+
+function updateBulkBar(kind) {
+  const count = document.querySelectorAll(`.js-select[data-kind="${kind}"]:checked`).length;
+  document.querySelectorAll(`.js-bulk-count[data-kind="${kind}"]`).forEach((el) => {
+    el.textContent = `${count} selected`;
+  });
+  document.querySelectorAll(`.js-bulk-delete[data-kind="${kind}"]`).forEach((el) => {
+    el.disabled = count === 0;
+  });
+}
+
+async function runBulkDelete(button) {
+  const kind = button.dataset.kind;
+  const ids = [...document.querySelectorAll(`.js-select[data-kind="${kind}"]:checked`)].map(
+    (input) => input.dataset.id
+  );
+  if (!ids.length) return;
+  const disableOnly = kind === 'builtinTools';
+  const question = disableOnly
+    ? `Disable ${ids.length} selected tool${ids.length === 1 ? '' : 's'}?`
+    : `Delete ${ids.length} selected item${ids.length === 1 ? '' : 's'}? This cannot be undone.`;
+  if (!window.confirm(question)) return;
+  const result = await api('/api/bulk-delete', {
+    method: 'POST',
+    body: JSON.stringify({ kind, ids })
+  });
+  const skipped = result.skipped?.length ? `, ${result.skipped.length} skipped` : '';
+  if (kind === 'facts') renderFacts();
+  else if (kind === 'jobs') renderScheduled();
+  else await refresh();
+  setStatus(`${disableOnly ? 'Disabled' : 'Deleted'} ${result.deleted}${skipped}`, 'saved');
+}
+
 function renderGroups() {
   const groups = state.data.groups || [];
   els.viewTitle.textContent = 'Groups';
@@ -159,10 +208,12 @@ function renderGroups() {
     return;
   }
   els.groupsView.innerHTML = `
+        ${bulkBar('groups')}
         <div class="table-wrap">
             <table>
                 <thead>
                     <tr>
+                        ${selectHeader('groups')}
                         <th>Group</th>
                         <th>Mode</th>
                         <th>Provider</th>
@@ -177,6 +228,7 @@ function renderGroups() {
                       .map(
                         (group) => `
                         <tr>
+                            ${selectCell('groups', group.gid)}
                             <td>
                                 <div class="group-name"><a href="#" class="js-group-link" data-gid="${escapeHtml(group.gid)}">${escapeHtml(group.name || 'Unnamed group')}</a></div>
                                 <div class="mono">${escapeHtml(group.gid)}</div>
@@ -619,10 +671,12 @@ function renderDms() {
           !dms.length
             ? '<div class="empty">No DM users found.</div>'
             : `
+        ${bulkBar('dms')}
         <div class="table-wrap">
             <table>
                 <thead>
                     <tr>
+                        ${selectHeader('dms')}
                         <th>Sender</th>
                         <th>DM access</th>
                         <th>Provider</th>
@@ -635,6 +689,7 @@ function renderDms() {
                       .map(
                         (dm) => `
                         <tr>
+                            ${selectCell('dms', dm.senderNum, dm.owner)}
                             <td>
                                 <div class="group-name"><a href="#" class="js-dm-link" data-sender="${escapeHtml(dm.senderNum)}">${escapeHtml(dm.name || dm.senderNum)}</a></div>
                                 <div class="mono">${escapeHtml(dm.senderNum)}</div>
@@ -756,6 +811,7 @@ function promptedToolTable(rows) {
             <table>
                 <thead>
                     <tr>
+                        ${selectHeader('builtinTools')}
                         <th>Tool</th>
                         <th>Prompted</th>
                         <th>Last prompted</th>
@@ -901,6 +957,7 @@ function renderMcp() {
                       .map(
                         (tool) => `
                         <tr>
+                            ${selectCell('builtinTools', tool.name)}
                             <td class="mono">${escapeHtml(tool.name)}</td>
                             <td>
                                 <label class="toggle">
@@ -931,9 +988,10 @@ function renderMcp() {
             <div class="section-heading">
                 <div>
                     <h3>Built-in tools</h3>
-                    <p>Hardcoded tool schemas available to the LLM before MCP tools are merged. Toggle a whole group or individual tools.</p>
+                    <p>Hardcoded tool schemas available to the LLM before MCP tools are merged. Toggle a whole group or individual tools. Built-in tools are part of the code, so they can be disabled but not deleted.</p>
                 </div>
             </div>
+            ${bulkBar('builtinTools', 'Disable selected')}
             ${
               builtinToolGroups.length
                 ? builtinToolGroups
@@ -968,10 +1026,12 @@ function renderMcp() {
             ${
               servers.length
                 ? `
+        ${bulkBar('mcp')}
         <div class="table-wrap">
             <table>
                 <thead>
                     <tr>
+                        ${selectHeader('mcp')}
                         <th>Server</th>
                         <th>Status</th>
                         <th>Command</th>
@@ -983,6 +1043,7 @@ function renderMcp() {
                       .map(
                         (server) => `
                         <tr>
+                            ${selectCell('mcp', server.name)}
                             <td>
                                 <div class="mono">${escapeHtml(server.name)}</div>
                                 <div class="meta-line">${escapeHtml(server.type)}</div>
@@ -1035,6 +1096,7 @@ function renderScheduled() {
         .map(
           (job) => `
             <tr>
+              ${selectCell('jobs', job.id)}
               <td class="mono">#${number(job.id)}</td>
               <td>
                 <div class="mono">${escapeHtml(job.chatKey)}</div>
@@ -1062,10 +1124,12 @@ function renderScheduled() {
           ${
             jobs.length
               ? `
+                ${bulkBar('jobs')}
                 <div class="table-wrap">
                   <table>
                     <thead>
                       <tr>
+                        ${selectHeader('jobs')}
                         <th>ID</th>
                         <th>Chat</th>
                         <th>Status</th>
@@ -1224,6 +1288,7 @@ function renderFacts() {
           .map(
             (row) => `
               <tr>
+                ${selectCell('facts', row.id)}
                 <td class="mono">#${number(row.id)}</td>
                 <td class="mono">${escapeHtml(row.scope)}</td>
                 <td><span class="bool ${row.status === 'active' ? 'true' : 'false'}">${escapeHtml(row.status)}</span></td>
@@ -1244,10 +1309,12 @@ function renderFacts() {
           ${
             rows.length
               ? `
+                ${bulkBar('facts')}
                 <div class="table-wrap">
                   <table>
                     <thead>
                       <tr>
+                        ${selectHeader('facts')}
                         <th>ID</th>
                         <th>Scope</th>
                         <th>Status</th>
@@ -1682,6 +1749,16 @@ els.scrim.addEventListener('click', () => setMenu(false));
 
 document.addEventListener('change', (event) => {
   const target = event.target;
+  if (target.classList.contains('js-select-all')) {
+    const table = target.closest('table');
+    table
+      .querySelectorAll(`.js-select[data-kind="${target.dataset.kind}"]:not(:disabled)`)
+      .forEach((input) => {
+        input.checked = target.checked;
+      });
+    return updateBulkBar(target.dataset.kind);
+  }
+  if (target.classList.contains('js-select')) return updateBulkBar(target.dataset.kind);
   if (target.classList.contains('js-group-field')) return guardedSave(saveGroupField, target);
   if (target.classList.contains('js-dm-field')) return guardedSave(saveDmField, target);
   if (target.classList.contains('js-model')) return guardedSave(saveModel, target);
@@ -1735,6 +1812,10 @@ document.addEventListener('click', (event) => {
   if (target.classList.contains('js-builtin-tool-group')) {
     event.preventDefault();
     guardedSave(saveBuiltinToolGroup, target);
+  }
+  if (target.classList.contains('js-bulk-delete')) {
+    event.preventDefault();
+    runBulkDelete(target).catch((err) => setStatus(err.message, 'error'));
   }
 });
 

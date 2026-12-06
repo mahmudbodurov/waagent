@@ -53,6 +53,18 @@ function defaultShouldRetry(err) {
   return true;
 }
 
+const BILLING_PAUSE_MS = 30 * 60 * 1000;
+
+/** Out of credits / quota: retrying in a minute will not help. */
+function isBillingError(err) {
+  const statusCode = Number(err?.statusCode || err?.status || 0);
+  const message = errorMessage(err);
+  return (
+    statusCode === 402 ||
+    /\b402\b|insufficient_quota|usage credits|exceeded your current quota|billing/i.test(message)
+  );
+}
+
 class CircuitBreaker {
   constructor(name, options = {}) {
     this.name = name;
@@ -66,11 +78,11 @@ class CircuitBreaker {
   async call(fn) {
     if (this.state === 'open') {
       const elapsed = Date.now() - this.lastFailureTime;
-      if (elapsed >= this.resetTimeout) {
+      if (elapsed >= this.openWindow()) {
         this.state = 'half-open';
         logger.info(`[CIRCUIT] ${this.name} half-open, allowing test request`);
       } else {
-        const remaining = Math.ceil((this.resetTimeout - elapsed) / 1000);
+        const remaining = Math.ceil((this.openWindow() - elapsed) / 1000);
         throw new Error(
           `${this.name} circuit open (${remaining}s remaining, ${this.failures} failures)`
         );
@@ -83,26 +95,36 @@ class CircuitBreaker {
         logger.info(`[CIRCUIT] ${this.name} recovered, circuit closed`);
       }
       this.failures = 0;
+      this.openFor = 0;
       this.state = 'closed';
       return result;
     } catch (err) {
       this.failures++;
       this.lastFailureTime = Date.now();
       this.lastError = errorMessage(err).split('\n')[0].slice(0, 160);
-      if (this.failures >= this.maxFailures && this.state !== 'open') {
+      this.openFor = isBillingError(err) ? BILLING_PAUSE_MS : this.resetTimeout;
+      if (
+        (this.failures >= this.maxFailures || this.openFor > this.resetTimeout) &&
+        this.state !== 'open'
+      ) {
         this.state = 'open';
         logger.warn(
-          `[CIRCUIT] ${this.name} tripped open (${this.failures} failures, reset in ${this.resetTimeout}ms)`
+          `[CIRCUIT] ${this.name} tripped open (${this.failures} failures, reset in ${this.openWindow()}ms)`
         );
       }
       throw err;
     }
   }
 
+  /** How long the breaker stays open: longer after a billing error. */
+  openWindow() {
+    return this.openFor || this.resetTimeout;
+  }
+
   isOpen() {
     if (this.state === 'open') {
       const elapsed = Date.now() - this.lastFailureTime;
-      if (elapsed >= this.resetTimeout) {
+      if (elapsed >= this.openWindow()) {
         this.state = 'half-open';
         logger.info(`[CIRCUIT] ${this.name} auto-recovered after timeout, half-open`);
         return false;
@@ -121,7 +143,7 @@ class CircuitBreaker {
   status() {
     const retryInSec =
       this.state === 'open'
-        ? Math.max(0, Math.ceil((this.resetTimeout - (Date.now() - this.lastFailureTime)) / 1000))
+        ? Math.max(0, Math.ceil((this.openWindow() - (Date.now() - this.lastFailureTime)) / 1000))
         : 0;
     return {
       name: this.name,
@@ -133,4 +155,11 @@ class CircuitBreaker {
   }
 }
 
-module.exports = { withTimeout, withRetry, CircuitBreaker, defaultShouldRetry, errorMessage };
+module.exports = {
+  withTimeout,
+  withRetry,
+  CircuitBreaker,
+  defaultShouldRetry,
+  errorMessage,
+  isBillingError
+};

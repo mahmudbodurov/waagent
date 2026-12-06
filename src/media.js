@@ -1,5 +1,9 @@
 const http = require('http');
 const https = require('https');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFile, spawnSync } = require('child_process');
 const sharp = require('sharp');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 
@@ -92,8 +96,88 @@ async function downloadMediaFromMessage(sock, msg) {
   return convertToWebp(buf);
 }
 
+const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
+let ffmpegAvailable;
+
+function hasFfmpeg() {
+  if (ffmpegAvailable === undefined) {
+    ffmpegAvailable = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
+  }
+  return ffmpegAvailable;
+}
+
+/** The video (or round video note) sent in this message or the one it replies to. */
+function getVideoMessage(msg) {
+  const m = msg?.message || {};
+  const quoted = m.extendedTextMessage?.contextInfo?.quotedMessage || {};
+  return m.videoMessage || m.ptvMessage || quoted.videoMessage || quoted.ptvMessage || null;
+}
+
+function runFfmpeg(args) {
+  return new Promise((resolve, reject) => {
+    execFile('ffmpeg', ['-y', '-loglevel', 'error', ...args], { timeout: 60000 }, (err) =>
+      err ? reject(err) : resolve()
+    );
+  });
+}
+
+function thumbnailOf(video) {
+  const t = video?.jpegThumbnail;
+  if (!t || t.length === 0) return null;
+  return Buffer.isBuffer(t) ? t : Buffer.from(t, typeof t === 'string' ? 'base64' : undefined);
+}
+
+/**
+ * A still frame and the audio track (OGG/Opus) of a video message. Without ffmpeg, or for very
+ * large videos, only WhatsApp's small preview image is available and `audio` is null.
+ */
+async function readVideoMedia(msg) {
+  const video = getVideoMessage(msg);
+  if (!video) return null;
+  const thumbnail = thumbnailOf(video);
+  if (!hasFfmpeg() || Number(video.fileLength || 0) > MAX_VIDEO_BYTES) {
+    return { frame: thumbnail, audio: null };
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wpbot-video-'));
+  try {
+    const stream = await downloadContentFromMessage(video, 'video');
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    const input = path.join(dir, 'in.mp4');
+    fs.writeFileSync(input, Buffer.concat(chunks));
+    const framePath = path.join(dir, 'frame.jpg');
+    await runFfmpeg(['-ss', '1', '-i', input, '-frames:v', '1', framePath]).catch(() =>
+      runFfmpeg(['-i', input, '-frames:v', '1', framePath])
+    );
+    const audioPath = path.join(dir, 'audio.ogg');
+    const audio = await runFfmpeg([
+      '-i',
+      input,
+      '-vn',
+      '-ac',
+      '1',
+      '-ar',
+      '16000',
+      '-c:a',
+      'libopus',
+      audioPath
+    ])
+      .then(() => fs.readFileSync(audioPath))
+      .catch(() => null); // no audio track
+    const frame = fs.existsSync(framePath) ? fs.readFileSync(framePath) : thumbnail;
+    return { frame, audio: audio && audio.length > 0 ? audio : null };
+  } catch {
+    return { frame: thumbnail, audio: null };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 module.exports = {
   downloadFile,
+  getVideoMessage,
+  readVideoMedia,
+  hasFfmpeg,
   convertToWebp,
   downloadImageBuffer,
   getAudioBuffer,

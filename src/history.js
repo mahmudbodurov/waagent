@@ -2746,7 +2746,39 @@ function saveKernelReleaseState(patch = {}) {
   return getKernelReleaseState();
 }
 
+/** Permanently removes facts/directions by id (the admin panel's bulk delete). */
+function purgeAgentFactDirections(ids) {
+  const clean = [
+    ...new Set((ids || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))
+  ];
+  if (!getHistoryDb() || clean.length === 0) return 0;
+  const stmt = getHistoryDb().prepare('DELETE FROM agent_fact_directions WHERE id = ?');
+  return getHistoryDb().transaction(() => clean.reduce((n, id) => n + stmt.run(id).changes, 0))();
+}
+
+/** Permanently removes scheduled jobs by id; a pending job removed here never fires. */
+function purgeScheduledJobs(ids) {
+  const clean = [
+    ...new Set((ids || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))
+  ];
+  if (!getHistoryDb() || clean.length === 0) return 0;
+  const stmt = getHistoryDb().prepare('DELETE FROM scheduled_jobs WHERE id = ?');
+  return getHistoryDb().transaction(() => clean.reduce((n, id) => n + stmt.run(id).changes, 0))();
+}
+
+/** Forgets a DM user: their access entry (the owner always keeps access). */
+function removeAllowedDmUser(identity) {
+  const userId = normalizeDmUserId(identity);
+  if (!userId || !getHistoryDb()) return false;
+  return (
+    getHistoryDb().prepare('DELETE FROM dm_allowed_users WHERE userId = ?').run(userId).changes > 0
+  );
+}
+
 module.exports = {
+  purgeAgentFactDirections,
+  purgeScheduledJobs,
+  removeAllowedDmUser,
   nameCache,
   senderName,
   rememberParticipantName,

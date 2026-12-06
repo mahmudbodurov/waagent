@@ -117,14 +117,14 @@ const DM_COMMANDS = [
   }
 ];
 
-async function handleDmMessage(sock, msg, text, cmd, sender, hasVoice, hasImage) {
+async function handleDmMessage(sock, msg, text, cmd, sender, hasVoice, hasMedia) {
   const from = msg.key.remoteJid;
   const pushName = msg.pushName;
   recordSeenDmUser(sender, { name: pushName, createdBy: 'incoming-dm' });
   if (!isAllowedDmUser(sender)) return true;
   const isOwner = isOwnerNumber(sender);
   const dmKey = getDmHistoryKey(sender);
-  if (!text.trim() && !hasVoice && !hasImage) return true;
+  if (!text.trim() && !hasVoice && !hasMedia) return true;
 
   if (await maybeHandleAgentCommand(sock, from, msg, text, cmd, sender, dmKey)) return true;
   if (await maybeHandleFeedCommand(sock, from, msg, text, cmd, sender, dmKey)) return true;

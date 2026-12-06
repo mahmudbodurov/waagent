@@ -94,6 +94,15 @@ function loadDmConfig(senderNum) {
   }
 }
 
+function deleteDmConfig(senderNum) {
+  try {
+    return getDb().prepare('DELETE FROM dm_configs WHERE senderNum = ?').run(senderNum).changes > 0;
+  } catch (err) {
+    logger.error(err);
+    return false;
+  }
+}
+
 function listDmConfigs() {
   return [...loadDmConfigs().entries()].map(([senderNum, config]) => ({
     senderNum,
@@ -145,6 +154,7 @@ function setDmModelConfig(senderNum, provider, model) {
 }
 
 module.exports = {
+  deleteDmConfig,
   clearDmProviderConfig,
   listDmConfigs,
   loadDmConfig,

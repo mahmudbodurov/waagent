@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const config = require('../config');
-const { downloadImageBuffer } = require('../media');
+const { downloadImageBuffer, readVideoMedia } = require('../media');
+const { transcribeAudio } = require('./transcription');
 const { getCachedImageDescription, saveCachedImageDescription } = require('../history');
 const { logger } = require('../logger');
 const { serviceBreaker } = require('../services/breakers');
@@ -230,8 +231,35 @@ async function getImageDescription(sock, msg) {
   return desc;
 }
 
+/**
+ * Describes a video message: what a frame shows and, when ffmpeg is installed, what is said in it.
+ * Returns null when there is no video in the message.
+ */
+async function getVideoDescription(sock, msg) {
+  const msgKey = `video:${msg.key.id}`;
+  if (imageDescCache.has(msgKey)) return imageDescCache.get(msgKey);
+  const media = await readVideoMedia(msg);
+  if (!media) return null;
+  const frameDesc = media.frame
+    ? await analyzeImageWithCache(
+        media.frame,
+        'This is a still frame from a video. Describe it concisely: who or what is in it and any visible text. Be factual and brief.'
+      ).catch(() => null)
+    : null;
+  const speech = media.audio ? await transcribeAudio(media.audio).catch(() => null) : null;
+  const parts = [
+    `a video; ${frameDesc ? `a frame from it shows: ${frameDesc}` : 'its picture could not be read'}`
+  ];
+  if (speech) parts.push(`speech in the video: "${speech}"`);
+  else if (!media.audio) parts.push('the sound was not transcribed');
+  const desc = parts.join('; ');
+  rememberImageDescription(msgKey, desc);
+  return desc;
+}
+
 module.exports = {
   imageDescCache,
+  getVideoDescription,
   analyzeImage,
   VISION_BACKENDS,
   visionProviderOrder,

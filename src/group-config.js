@@ -167,6 +167,13 @@ function invalidateGroupConfigCache(gid) {
   configCache.delete(gid);
 }
 
+/** Removes a group's saved settings; the bot treats the group as new (inactive) afterwards. */
+function deleteGroupConfig(gid) {
+  const changes = getDb().prepare('DELETE FROM group_configs WHERE gid = ?').run(gid).changes;
+  invalidateGroupConfigCache(gid);
+  return changes > 0;
+}
+
 function saveGroupConfig(gid, modifiedConfig) {
   const config = modifiedConfig || loadGroupConfig(gid);
   if (!config) return;
@@ -337,6 +344,7 @@ function listGroupConfigs() {
 }
 
 module.exports = {
+  deleteGroupConfig,
   loadGroupConfig,
   saveGroupConfig,
   listGroupConfigs,

@@ -51,6 +51,7 @@ const {
   setDmUserAllowed
 } = require('../history');
 const { listFacts, listDirections } = require('../fact-direction');
+const { bulkDelete } = require('./bulk-delete');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_JSON_BYTES = 64 * 1024;
@@ -696,6 +697,12 @@ async function handleApi(req, res, url, opts) {
   if (url.pathname === '/api/settings' && req.method === 'POST') {
     return json(res, 200, updateSettings(await readJson(req)));
   }
+  if (url.pathname === '/api/bulk-delete' && req.method === 'POST') {
+    const body = await readJson(req);
+    const result = await bulkDelete(body.kind, body.ids);
+    logger.info(`[ADMIN] Bulk delete ${result.kind}: ${result.deleted} removed`);
+    return json(res, 200, result);
+  }
   if (url.pathname === '/api/state' && req.method === 'GET') {
     return json(res, 200, buildState());
   }
@@ -832,8 +839,9 @@ async function handleApi(req, res, url, opts) {
 
   // ── Facts & Directions ──
   if (url.pathname === '/api/facts' && req.method === 'GET') {
-    const facts = listFacts('all', { includeInactive: true });
-    const directions = listDirections('all', { includeInactive: true });
+    const notDeleted = (row) => row.status !== 'deleted';
+    const facts = listFacts('all', { includeInactive: true }).filter(notDeleted);
+    const directions = listDirections('all', { includeInactive: true }).filter(notDeleted);
     return json(res, 200, { facts, directions });
   }
 

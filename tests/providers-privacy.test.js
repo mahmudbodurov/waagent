@@ -169,7 +169,7 @@ async function main() {
   assert.strictEqual(orphan.messages[2].content[0].type, 'tool_result');
 
   const request = buildAnthropicRequest([{ role: 'user', content: 'hi' }], { tools: [] });
-  assert.strictEqual(request.model, 'claude-opus-5-5');
+  assert.strictEqual(request.model, 'claude-haiku-5-5', 'the cheapest Claude model is the default');
   assert.strictEqual(request.fallbacks, 'default');
   assert.strictEqual(request.temperature, undefined);
   assert.strictEqual(request.thinking, undefined);

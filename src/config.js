@@ -161,9 +161,10 @@ const LMSTUDIO_API_URL = process.env.LMSTUDIO_API_URL || 'http://localhost:1234/
 const LMSTUDIO_MODEL = process.env.LMSTUDIO_MODEL || LMSTUDIO_MODEL_OPTIONS[0];
 const LMSTUDIO_API_KEY = process.env.LMSTUDIO_API_KEY || '';
 const LMSTUDIO_CONTEXT_LIMIT = Number(process.env.LMSTUDIO_CONTEXT_LIMIT || 131072);
+// The first option is the default: the cheapest model that handles chat and tool calls well.
 const OPENAI_MODEL_OPTIONS = csvEnv('OPENAI_MODEL_OPTIONS', [
-  'gpt-6.2-sol',
   'gpt-6-luna',
+  'gpt-6.2-sol',
   'gpt-6.2-astra'
 ]);
 const OPENAI_API_URL = process.env.OPENAI_API_URL || 'https://api.openai.com/v1';
@@ -171,14 +172,14 @@ const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || OPENAI_MODEL_OPTIONS[0];
 // Chat Completions only allows function calling with reasoning_effort "none" on GPT-6 models.
 const OPENAI_REASONING_EFFORT = process.env.OPENAI_REASONING_EFFORT || 'none';
-const GROK_MODEL_OPTIONS = csvEnv('GROK_MODEL_OPTIONS', ['grok-4.7', 'grok-4.3']);
+const GROK_MODEL_OPTIONS = csvEnv('GROK_MODEL_OPTIONS', ['grok-4.3', 'grok-4.7']);
 const GROK_API_URL = process.env.GROK_API_URL || 'https://api.x.ai/v1';
 const GROK_API_KEY = process.env.XAI_API_KEY || process.env.GROK_API_KEY || '';
 const GROK_MODEL = process.env.GROK_MODEL || GROK_MODEL_OPTIONS[0];
 const ANTHROPIC_MODEL_OPTIONS = csvEnv('ANTHROPIC_MODEL_OPTIONS', [
-  'claude-opus-5-5',
+  'claude-haiku-5-5',
   'claude-sonnet-5-5',
-  'claude-haiku-5-5'
+  'claude-opus-5-5'
 ]);
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || ANTHROPIC_MODEL_OPTIONS[0];

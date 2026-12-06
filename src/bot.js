@@ -57,7 +57,7 @@ const {
   refreshParticipatingGroupNames,
   getDmHistoryKey
 } = require('./bot/message-utils');
-const { getImageDescription } = require('./bot/vision');
+const { getImageDescription, getVideoDescription } = require('./bot/vision');
 const { voiceTranscriptCache, transcribeAudio } = require('./bot/transcription');
 const {
   beginLlmContinuation,
@@ -324,6 +324,14 @@ async function handleIncomingMessages(sock, { messages, type }) {
       (msg.message?.stickerMessage && !String(msg.key.remoteJid || '').endsWith('@g.us'))
     );
 
+    // Videos follow the same rule: in a DM, or when someone replies to one.
+    const hasVideo = !!(
+      msg.message?.extendedTextMessage?.contextInfo?.quotedMessage?.videoMessage ||
+      msg.message?.extendedTextMessage?.contextInfo?.quotedMessage?.ptvMessage ||
+      ((msg.message?.videoMessage || msg.message?.ptvMessage) &&
+        !String(msg.key.remoteJid || '').endsWith('@g.us'))
+    );
+
     let imageDesc = '';
     if (hasImage || hasSticker) {
       imageDesc =
@@ -331,6 +339,12 @@ async function handleIncomingMessages(sock, { messages, type }) {
           logger.error(`[VISION] ${err.message}`);
           return null;
         })) || 'the image could not be read: no vision provider is working right now';
+    } else if (hasVideo) {
+      imageDesc =
+        (await getVideoDescription(sock, msg).catch((err) => {
+          logger.error(`[VISION] video: ${err.message}`);
+          return null;
+        })) || 'a video that could not be read';
     }
 
     const from = msg.key.remoteJid;
@@ -364,7 +378,15 @@ async function handleIncomingMessages(sock, { messages, type }) {
     try {
       if (!isGroup) {
         // DM mode
-        const handled = await handleDmMessage(sock, msg, text, cmd, sender, hasVoice, hasImage);
+        const handled = await handleDmMessage(
+          sock,
+          msg,
+          text,
+          cmd,
+          sender,
+          hasVoice,
+          hasImage || hasSticker || hasVideo
+        );
         if (handled) continue;
 
         // LLM turn for DM
