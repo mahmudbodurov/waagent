@@ -4,7 +4,17 @@ const GROUPS_DIR = process.env.GROUPS_DIR || './groups';
 // The bot runs on the owner's own number. Showing it as online or auto-reading
 // DMs suppresses the owner's phone notifications, so both are opt-in.
 const WA_MARK_ONLINE = process.env.WA_MARK_ONLINE === 'true';
-const DM_AUTO_READ = process.env.DM_AUTO_READ === 'true';
+// DM_AUTO_READ: false (default), true/all = mark every DM read, owner = only the owner's own
+// messages (silences their notifications on the bot's phone; other DMs still notify).
+const DM_AUTO_READ_MODE = (() => {
+  const raw = String(process.env.DM_AUTO_READ || '')
+    .trim()
+    .toLowerCase();
+  if (raw === 'true' || raw === 'all') return 'all';
+  if (raw === 'owner') return 'owner';
+  return 'off';
+})();
+const DM_AUTO_READ = DM_AUTO_READ_MODE === 'all';
 const DEFAULT_STICKER_URL = 'https://media.giphy.com/media/MDJ9IbxxvDUQM/giphy.gif';
 
 function stripJidSuffix(value) {
@@ -30,6 +40,11 @@ function isOwnerNumber(sender) {
   const senderId = stripJidSuffix(sender);
   const ownerId = stripJidSuffix(OWNER_NUMBER);
   return sender === OWNER_NUMBER || (!!senderId && senderId === ownerId);
+}
+
+function shouldAutoReadDm(sender) {
+  if (DM_AUTO_READ_MODE === 'all') return true;
+  return DM_AUTO_READ_MODE === 'owner' && isOwnerNumber(sender);
 }
 
 function csvEnv(name, defaults) {
@@ -299,6 +314,8 @@ module.exports = {
   SESSION_DIR,
   WA_MARK_ONLINE,
   DM_AUTO_READ,
+  DM_AUTO_READ_MODE,
+  shouldAutoReadDm,
   GROUPS_DIR,
   DEFAULT_STICKER_URL,
   PROVIDER_NAMES,

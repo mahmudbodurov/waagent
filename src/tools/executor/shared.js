@@ -56,6 +56,18 @@ function rememberImageSource(chatKey, source, query) {
   addSentImageSource(chatKey, source, query);
 }
 
+/**
+ * True when this tool turn is the bot owner's private chat. `sender` comes from the incoming
+ * message; scheduled and resumed turns have none, so an owner DM key (dm_<owner id>) counts too.
+ */
+function isOwnerPrivateChat(gid, sender) {
+  const { isOwnerNumber } = require('../../config');
+  const key = String(gid || '');
+  if (!key.startsWith('dm_')) return false;
+  if (sender) return isOwnerNumber(sender);
+  return isOwnerNumber(key.slice(3));
+}
+
 function persistToolResult(gid, toolName, result, params = {}) {
   // Tool persistence is centralized in callLLMWithTools where the
   // provider tool_call_id and reasoning content are available.
@@ -222,6 +234,7 @@ module.exports = {
   requestedWaitDurationMs,
   rememberImageSource,
   persistToolResult,
+  isOwnerPrivateChat,
   buildChatHistoryToolContent,
   formatLocalTime,
   formatMemoryRows,

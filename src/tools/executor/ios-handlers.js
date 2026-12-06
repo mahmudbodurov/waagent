@@ -1,6 +1,6 @@
 const { logger } = require('../../logger');
 const ios = require('../../services/ios-device');
-const { persistToolResult } = require('./shared');
+const { persistToolResult, isOwnerPrivateChat } = require('./shared');
 
 function toolResult(gid, name, content, params) {
   persistToolResult(gid, name, content, params);
@@ -9,8 +9,7 @@ function toolResult(gid, name, content, params) {
 
 /** iPhone control is owner-only and only from a private chat (WhatsApp DM, Telegram DM, web). */
 function refusal(gid, sender) {
-  const { isOwnerNumber } = require('../../config');
-  if (!/^dm_/.test(String(gid || '')) || !isOwnerNumber(sender)) {
+  if (!isOwnerPrivateChat(gid, sender)) {
     return 'Refused: only the bot owner can control the iPhone, and only in a private chat.';
   }
   if (!ios.isIosConfigured()) {

@@ -88,6 +88,8 @@ async function main() {
     { gid: 'dm_994509999999', sender: '994509999999@s.whatsapp.net' }
   );
   assert.match(stranger.content, /Refused/);
+  const strangerNoSender = await iosToolHandlers.ios_status({}, { gid: 'dm_994509999999' });
+  assert.match(strangerNoSender.content, /Refused/);
 
   // --- tap by coordinates creates a session and sends W3C actions
   ios.resetIosSessionForTests();
@@ -155,6 +157,11 @@ async function main() {
   const images = [];
   await iosToolHandlers.ios_screenshot({}, { ...OWNER_DM, collectedImages: images });
   assert.strictEqual(images[0].buffer.toString(), 'png');
+
+  // --- scheduled/resumed owner-DM turns carry no sender but are still the owner
+  installFakeWda({ 'GET /status': { value: { ready: true, os: { version: '26.5' } } } });
+  res = await iosToolHandlers.ios_status({}, { gid: OWNER_DM.gid });
+  assert.match(res.content, /^Connected/);
 
   // --- unreachable WDA gives a helpful error
   globalThis.fetch = async () => {

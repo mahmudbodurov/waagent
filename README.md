@@ -370,19 +370,19 @@ Query from WhatsApp:
 
 Create `.env` from `.env.example` and configure the providers you use. Only `OWNER_NUMBER` is required; every API key is optional and the matching feature is simply disabled when its key is empty.
 
-| Variable                         | Purpose                                                                                                                                                           |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OWNER_NUMBER`                   | **Required.** Your WhatsApp ID (`994501234567@s.whatsapp.net` or `<id>@lid`). The bot refuses to start without it.                                                |
-| `LLM_PROVIDER`                   | Default provider: `ollama`, `gemini`, `gemini_cli`, `deepseek`, `codex`, `opencode`, `lmstudio`, `openai`, `grok`, `anthropic`, `openrouter`, `commandcode`.      |
-| `LLM_PRIVACY`                    | `no_training` (default), `zdr` or `off`. See "Data privacy" below.                                                                                                |
-| `*_API_KEY`                      | Keys for LLM providers (Ollama, Gemini, DeepSeek, OpenCode) and tools (Serper, Brave, News API, GIPHY, AccuWeather).                                              |
-| `SEARXNG_URL`                    | Optional self-hosted SearXNG used as a search fallback (see Quick Start).                                                                                         |
-| `ADMIN_UI_*`                     | Web panel + web chat, opened with a one-time link. `ADMIN_UI_ACCESS`: list of `auto`, `tailscale`, `funnel`, `cloudflare`, `lan`, `local`. See "Admin web panel". |
-| `BOT_CHANNELS`                   | `whatsapp`, `telegram`, `web` (comma list; web is always on). See "Channels".                                                                                     |
-| `TELEGRAM_BOT_TOKEN`             | Telegram bot from @BotFather; pair your account with `!bot telegram`. Saves `TELEGRAM_OWNER_ID`.                                                                  |
-| `WA_MARK_ONLINE`, `DM_AUTO_READ` | Default `false`. When `true`, the bot shows your account as online / marks DMs read, which silences your phone's notifications.                                   |
-| `IOS_WDA_URL`                    | iPhone control through WebDriverAgent, e.g. `http://127.0.0.1:8100` via `iproxy`. See [docs/ios.md](docs/ios.md).                                                 |
-| `REASONIX_*`                     | Optional coding-agent integration.                                                                                                                                |
+| Variable                         | Purpose                                                                                                                                                                           |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OWNER_NUMBER`                   | **Required.** Your WhatsApp ID (`994501234567@s.whatsapp.net` or `<id>@lid`). The bot refuses to start without it.                                                                |
+| `LLM_PROVIDER`                   | Default provider: `ollama`, `gemini`, `gemini_cli`, `deepseek`, `codex`, `opencode`, `lmstudio`, `openai`, `grok`, `anthropic`, `openrouter`, `commandcode`.                      |
+| `LLM_PRIVACY`                    | `no_training` (default), `zdr` or `off`. See "Data privacy" below.                                                                                                                |
+| `*_API_KEY`                      | Keys for LLM providers (Ollama, Gemini, DeepSeek, OpenCode) and tools (Serper, Brave, News API, GIPHY, AccuWeather).                                                              |
+| `SEARXNG_URL`                    | Optional self-hosted SearXNG used as a search fallback (see Quick Start).                                                                                                         |
+| `ADMIN_UI_*`                     | Web panel + web chat, opened with a one-time link. `ADMIN_UI_ACCESS`: list of `auto`, `tailscale`, `funnel`, `cloudflare`, `lan`, `local`. See "Admin web panel".                 |
+| `BOT_CHANNELS`                   | `whatsapp`, `telegram`, `web` (comma list; web is always on). See "Channels".                                                                                                     |
+| `TELEGRAM_BOT_TOKEN`             | Telegram bot from @BotFather; pair your account with `!bot telegram`. Saves `TELEGRAM_OWNER_ID`.                                                                                  |
+| `WA_MARK_ONLINE`, `DM_AUTO_READ` | Default `false`. `true` shows your account as online / marks every DM read, which silences your phone's notifications. `DM_AUTO_READ=owner` marks only the owner's messages read. |
+| `IOS_WDA_URL`                    | iPhone control through WebDriverAgent, e.g. `http://127.0.0.1:8100` via `iproxy`. See [docs/ios.md](docs/ios.md).                                                                 |
+| `REASONIX_*`                     | Optional coding-agent integration.                                                                                                                                                |
 
 Built-in Ollama endpoints and personas live in `src/config.js`. The owner can always use DM mode; extra DM users are stored in SQLite and can be activated from WhatsApp with `!bot dm allow <phone|jid> [name]` or from the admin UI.
 

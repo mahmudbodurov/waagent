@@ -1,7 +1,7 @@
 const { logger } = require('../../logger');
 const feeds = require('../../feeds');
 const { feedGuide } = require('../../feeds/guides');
-const { persistToolResult } = require('./shared');
+const { persistToolResult, isOwnerPrivateChat } = require('./shared');
 
 function toolResult(gid, name, content, params) {
   persistToolResult(gid, name, content, params);
@@ -142,8 +142,7 @@ async function startFeedSetupTool(args, { gid, sender }) {
 
 async function openAdminPanelTool(args, { gid, sender }) {
   logger.info('[LLM] Tool call: open_admin_panel');
-  const { isOwnerNumber } = require('../../config');
-  if (!/^dm_/.test(String(gid || '')) || !isOwnerNumber(sender)) {
+  if (!isOwnerPrivateChat(gid, sender)) {
     return toolResult(
       gid,
       'open_admin_panel',

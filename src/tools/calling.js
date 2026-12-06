@@ -428,7 +428,7 @@ async function callLLMWithToolsLocked(
             contextMessages,
             collectedFiles,
             collectedAudio,
-            { availableTools }
+            { availableTools, sender: options.sender || null }
           );
           if (result && cacheKey) readOnlyToolResultCache.set(cacheKey, result);
         }

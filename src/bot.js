@@ -16,7 +16,7 @@ const {
   GROUPS_DIR,
   PERSONAS,
   WA_MARK_ONLINE,
-  DM_AUTO_READ,
+  shouldAutoReadDm,
   isOwnerNumber
 } = require('./config');
 const { providerFailureHint } = require('./providers/failure-hint');
@@ -344,7 +344,7 @@ async function handleIncomingMessages(sock, { messages, type }) {
         await sock.readMessages([msg.key]);
       } catch {}
     }
-    if (!isGroup && DM_AUTO_READ) {
+    if (!isGroup && shouldAutoReadDm(sender)) {
       try {
         await sock.readMessages([msg.key]);
       } catch {}
@@ -397,6 +397,7 @@ async function handleIncomingMessages(sock, { messages, type }) {
                   dmKey,
                   (t) => sock.sendMessage(from, { text: t }).catch(() => {}),
                   {
+                    sender,
                     consumeInjectedTurn: () => {
                       const injected = turn.absorbInjectedItems();
                       if (injected.length === 0) return '';
@@ -573,6 +574,7 @@ async function handleIncomingMessages(sock, { messages, type }) {
                     from,
                     (t) => sock.sendMessage(from, { text: t }).catch(() => {}),
                     {
+                      sender,
                       consumeInjectedTurn: () => {
                         const injected = turn.absorbInjectedItems();
                         if (injected.length === 0) return '';
