@@ -178,6 +178,10 @@ test('access modes: tailscale, cloudflare or both; auto prefers the private tail
   assert.deepStrictEqual(resolveModes(['auto'], probes(true, true)), ['tailscale']);
   assert.deepStrictEqual(resolveModes(['auto'], probes(false, true)), ['cloudflare']);
   assert.deepStrictEqual(resolveModes(['auto'], probes(false, false)), ['local']);
+  assert.deepStrictEqual(resolveModes(['auto', 'tailscale', 'cloudflare'], probes(true, true)), [
+    'tailscale',
+    'cloudflare'
+  ]);
   assert.deepStrictEqual(serveArgs(8787), ['serve', '--https=8443', 'http://127.0.0.1:8787']);
   assert.strictEqual(serveArgs(8787, { funnel: true })[0], 'funnel');
 });

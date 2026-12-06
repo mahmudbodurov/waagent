@@ -47,12 +47,14 @@ function accessMode() {
 function resolveModes(modes = accessModes(), probes = {}) {
   const hasTailscale = probes.tailscale ?? tailscaleReady;
   const hasCloudflare = probes.cloudflare ?? cloudflareTunnelPossible;
-  return modes.flatMap((mode) => {
+  const resolved = modes.flatMap((mode) => {
     if (mode !== 'auto') return [mode];
     if (hasTailscale()) return ['tailscale'];
     if (hasCloudflare()) return ['cloudflare'];
     return ['local'];
   });
+  // "auto,tailscale" must not start two tailscale shares: they fight over the same port.
+  return [...new Set(resolved)];
 }
 
 function adminPort() {

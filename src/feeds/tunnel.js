@@ -32,7 +32,7 @@ function tunnelCommand(port, runner = cloudflaredRunner(), platform = process.pl
       name: null
     };
   }
-  const name = `wpbot-cloudflared-${port}-${process.pid}`;
+  const name = `wpbot-cloudflared-${port}-${process.pid}-${Date.now().toString(36)}`;
   // Docker Desktop (macOS/Windows) reaches host loopback via host.docker.internal;
   // on Linux the container shares the host network instead.
   const network =
