@@ -177,6 +177,47 @@ assert.ok(!recentRows.some((row) => row.role === 'tool' && row.text === 'get_new
 assert.strictEqual(recentRows[0].text, 'recent context 0');
 assert.strictEqual(recentRows.at(-1).text, 'send_image');
 
+// Earlier turns' tool results reach the model as a short digest, so it does not disown its
+// own answers ("I read the logs") as made up.
+{
+  const { buildMessagesFromContextMessages } = require('../src/tools/calling');
+  const dm = 'dm_994501234567';
+  addMessageToHistory(dm, '994501234567@s.whatsapp.net', 'Loglara bax', null, null, 'user', {
+    timestamp: Date.now() - 4000
+  });
+  addToolResult(
+    dm,
+    'tool_discovery',
+    'found read_bot_logs',
+    { query: 'logs' },
+    {
+      timestamp: Date.now() - 3000
+    }
+  );
+  addToolResult(
+    dm,
+    'read_bot_logs',
+    'Log lines (1):\n[ERROR] [VISION] ollama HTTP 402',
+    { level: 'warn' },
+    {
+      timestamp: Date.now() - 2000
+    }
+  );
+  addMessageToHistory(dm, 'bot', 'Ollama 402 qaytarıb', null, null, 'bot', {
+    timestamp: Date.now() - 1000
+  });
+  const built = buildMessagesFromContextMessages(getMessageHistory(dm));
+  const last = built[built.length - 1];
+  assert.strictEqual(last.role, 'user');
+  assert.match(last.content, /Tools you really ran/);
+  assert.match(last.content, /read_bot_logs/);
+  assert.match(last.content, /HTTP 402/);
+  assert.doesNotMatch(last.content, /tool_discovery/);
+  assert.ok(!built.some((m) => m.role === 'tool'), 'no orphan tool messages');
+  const assistant = built.find((m) => m.role === 'assistant');
+  assert.strictEqual(assistant.content, 'Ollama 402 qaytarıb');
+}
+
 for (const suffix of ['', '-wal', '-shm']) {
   fs.rmSync(`${process.env.HISTORY_DB_PATH}${suffix}`, { force: true });
 }

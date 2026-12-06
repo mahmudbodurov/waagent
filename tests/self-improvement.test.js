@@ -133,6 +133,40 @@ async function main() {
     else fs.rmSync(file, { force: true });
   }
 
+  // restart_bot: owner-only, exits after a delay so the reply can go out first
+  const { restartBotTool } = require('../src/tools/executor/diagnostics-handlers');
+  const refused = await restartBotTool(
+    {},
+    { gid: 'dm_994500000000', sender: '994500000000@s.whatsapp.net' },
+    () => assert.fail('stranger must not restart the bot')
+  );
+  assert.match(refused.content, /^Refused/);
+  let exitCode = null;
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn) => {
+    fn();
+    return { unref() {} };
+  };
+  try {
+    const ok = await restartBotTool(
+      { reason: 'test' },
+      { gid: 'dm_994501234567', sender: '994501234567@s.whatsapp.net' },
+      (code) => {
+        exitCode = code;
+      }
+    );
+    assert.match(ok.content, /Restarting/);
+    assert.strictEqual(exitCode, 0);
+    const again = await restartBotTool(
+      {},
+      { gid: 'dm_994501234567', sender: '994501234567@s.whatsapp.net' },
+      () => {}
+    );
+    assert.match(again.content, /already scheduled/);
+  } finally {
+    global.setTimeout = realSetTimeout;
+  }
+
   // The control socket's strict umask must not leak into the rest of the process.
   process.env.ADMIN_UI_CONTROL_SOCKET = path.join(TMP, 'ctl.sock');
   const umaskBefore = process.umask();
@@ -145,7 +179,7 @@ async function main() {
   server.close();
 
   fs.rmSync(TMP, { recursive: true, force: true });
-  console.log('ok - self improvement (skill learning, read_bot_logs)');
+  console.log('ok - self improvement (skill learning, read_bot_logs, restart_bot)');
 }
 
 main().catch((err) => {

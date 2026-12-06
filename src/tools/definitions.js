@@ -1807,6 +1807,21 @@ const LLM_TOOLS = [
         required: []
       }
     }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'restart_bot',
+      description:
+        'Owner-only: restart this bot process (it exits and the service manager starts it again in under a minute). Use it when the owner asks you to restart, reload settings or reconnect MCP servers, or to test crash recovery. Do not refuse such an owner request.',
+      parameters: {
+        type: 'object',
+        properties: {
+          reason: { type: 'string', description: 'Short reason, written to the log.' }
+        },
+        required: []
+      }
+    }
   }
 ];
 

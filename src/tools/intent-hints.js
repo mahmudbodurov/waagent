@@ -151,6 +151,10 @@ const INTENT_HINTS = [
     ]
   },
   {
+    names: ['restart_bot'],
+    terms: ['restart', 'reboot', 'crash', 'yenidən başlat', 'yeniden baslat', 'restart et', 'özünü']
+  },
+  {
     names: ['execute_command'],
     terms: ['shell', 'terminal', 'command', 'run command', 'execute', 'komanda']
   },

@@ -59,10 +59,12 @@ const providerContextMessages = buildMessagesFromContextMessages([
     text: 'Baxıram.'
   }
 ]);
+// Past tool calls are not replayed; a short digest of them follows the last reply instead.
 assert.deepStrictEqual(
   providerContextMessages.map((message) => message.role),
-  ['user', 'assistant', 'assistant']
+  ['user', 'assistant', 'assistant', 'user']
 );
+assert.match(providerContextMessages[3].content, /^\[Tools you really ran[\s\S]*send_image/);
 assert.ok(
   providerContextMessages.every((message) => message.role !== 'tool' && !message.tool_calls),
   'historical tool calls should not be replayed into a new provider turn'

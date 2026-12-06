@@ -4,6 +4,7 @@ const {
   buildAgentContextBlockAsync,
   isToolCallMessage,
   getToolMessageResultText,
+  getToolMessageParamsText,
   formatMsgWithMeta
 } = require('../history');
 const {
@@ -276,15 +277,58 @@ function parseStoredToolCall(message) {
   }
 }
 
+// Earlier turns' tool calls are not replayed as tool messages, so without a digest the model
+// sees its own past answers ("I read the logs") with no evidence and retracts them as made up.
+const TOOL_DIGEST_TURNS = 4;
+const TOOL_DIGEST_MAX_TOOLS = 6;
+const TOOL_DIGEST_RESULT_CHARS = 400;
+const TOOL_DIGEST_PREFIX = '[Tools you really ran';
+const TOOL_DIGEST_SKIP = new Set([TOOL_DISCOVERY_NAME]);
+
+function toolDigestLine(message, resultText) {
+  const name = message.text || 'tool';
+  const params = getToolMessageParamsText(message);
+  const result = String(resultText || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const short =
+    result.length > TOOL_DIGEST_RESULT_CHARS
+      ? `${result.slice(0, TOOL_DIGEST_RESULT_CHARS)}…`
+      : result;
+  return `- ${name}${params ? `(${String(params).slice(0, 160)})` : ''} → ${short || '(no output)'}`;
+}
+
+function formatToolDigest(lines) {
+  return `${TOOL_DIGEST_PREFIX} before your previous reply (results shortened). That reply was based on them; do not call it made up:\n${lines.join('\n')}]`;
+}
+
+/** Index of the bot messages whose tool calls get a digest (the last few turns only). */
+function digestBotIndexes(contextMessages) {
+  const indexes = new Set();
+  for (let i = contextMessages.length - 1; i >= 0 && indexes.size < TOOL_DIGEST_TURNS; i--) {
+    const m = contextMessages[i];
+    if (m?.role === 'bot' || m?.sender === 'bot') indexes.add(i);
+  }
+  return indexes;
+}
+
 function buildMessagesFromContextMessages(contextMessages, options = {}) {
   const includeHistoricalToolCalls = options.includeHistoricalToolCalls === true;
+  const digestFor = includeHistoricalToolCalls ? new Set() : digestBotIndexes(contextMessages);
   const messages = [];
-  contextMessages.forEach((message) => {
+  let pendingTools = [];
+  let carryDigest = null;
+  contextMessages.forEach((message, index) => {
     const combinedToolResult = isToolCallMessage(message)
       ? getToolMessageResultText(message)
       : null;
     if (combinedToolResult !== null) {
-      if (!includeHistoricalToolCalls) return;
+      if (!includeHistoricalToolCalls) {
+        if (!TOOL_DIGEST_SKIP.has(message.text)) {
+          pendingTools.push(toolDigestLine(message, combinedToolResult));
+        }
+        return;
+      }
       const storedToolCall = parseStoredToolCall(message);
       if (!storedToolCall) return;
       messages.push({
@@ -306,17 +350,28 @@ function buildMessagesFromContextMessages(contextMessages, options = {}) {
       return;
     }
     if (message?.role === 'bot' || message?.sender === 'bot') {
+      if (digestFor.has(index) && pendingTools.length) {
+        const lines = pendingTools.slice(-TOOL_DIGEST_MAX_TOOLS);
+        carryDigest = carryDigest
+          ? `${carryDigest}\n${formatToolDigest(lines)}`
+          : formatToolDigest(lines);
+      }
+      pendingTools = [];
       messages.push({
         role: 'assistant',
         content: message.text || ''
       });
       return;
     }
+    pendingTools = [];
+    const content = formatMsgWithMeta(message);
     messages.push({
       role: 'user',
-      content: formatMsgWithMeta(message)
+      content: carryDigest ? `${carryDigest}\n${content}` : content
     });
+    carryDigest = null;
   });
+  if (carryDigest) messages.push({ role: 'user', content: carryDigest });
   return messages;
 }
 
@@ -361,10 +416,15 @@ async function callLLMWithToolsLocked(
     const chatKey = gid || 'global';
 
     const messages = buildMessagesFromContextMessages(contextMessages);
-    messages.push({
-      role: 'user',
-      content: userContent
-    });
+    const last = messages[messages.length - 1];
+    if (last?.role === 'user' && String(last.content).startsWith(TOOL_DIGEST_PREFIX)) {
+      last.content = `${last.content}\n${userContent}`;
+    } else {
+      messages.push({
+        role: 'user',
+        content: userContent
+      });
+    }
     const allToolResults = loopContext.toolResults;
     const availableTools = getMergedTools(mcpManager.getMcpTools());
     let activeTools = getToolDiscoveryTools();

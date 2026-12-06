@@ -69,4 +69,33 @@ async function readBotLogsTool(args = {}, { gid, sender } = {}) {
   return { role: 'tool', name: 'read_bot_logs', content, params };
 }
 
-module.exports = { diagnosticsToolHandlers: { read_bot_logs: readBotLogsTool }, recentLogLines };
+const RESTART_DELAY_MS = 4000;
+let restartScheduled = false;
+
+/**
+ * Exits the process a few seconds after the reply is sent; the supervisor (launchd KeepAlive,
+ * systemd, pm2, Docker restart policy) starts it again.
+ */
+async function restartBotTool(args = {}, { gid, sender } = {}, exit = process.exit) {
+  const params = { reason: args.reason };
+  logger.info(`[LLM] Tool call: restart_bot(${JSON.stringify(params)})`);
+  let content;
+  if (!isOwnerPrivateChat(gid, sender)) {
+    content = 'Refused: only the bot owner can restart the bot, and only in a private chat.';
+  } else if (restartScheduled) {
+    content = 'A restart is already scheduled.';
+  } else {
+    restartScheduled = true;
+    logger.warn(`[BOT] Restart requested by the owner${args.reason ? `: ${args.reason}` : ''}`);
+    setTimeout(() => exit(0), RESTART_DELAY_MS).unref?.();
+    content = `Restarting in ${RESTART_DELAY_MS / 1000} seconds. Tell the owner you will be back in under a minute (the service manager starts the bot again).`;
+  }
+  persistToolResult(gid, 'restart_bot', content, params);
+  return { role: 'tool', name: 'restart_bot', content, params };
+}
+
+module.exports = {
+  diagnosticsToolHandlers: { read_bot_logs: readBotLogsTool, restart_bot: restartBotTool },
+  recentLogLines,
+  restartBotTool
+};

@@ -111,8 +111,14 @@ const BUILTIN_TOOL_GROUPS = [
   {
     id: 'diagnostics',
     label: 'Diagnostics',
-    description: 'Usage metrics, the admin panel login link and high-risk local shell diagnostics.',
-    tools: ['get_token_usage', 'read_bot_logs', 'execute_command', 'open_admin_panel']
+    description: 'Usage, logs, restart, admin panel link, shell.',
+    tools: [
+      'get_token_usage',
+      'read_bot_logs',
+      'restart_bot',
+      'execute_command',
+      'open_admin_panel'
+    ]
   },
   {
     id: 'other',

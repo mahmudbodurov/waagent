@@ -2872,6 +2872,7 @@ module.exports = {
   formatMsgWithMeta,
   isToolCallMessage,
   getToolMessageResultText,
+  getToolMessageParamsText,
   pruneOldMessages,
   getContextMessageLimit,
   isBotMessageByMessageId

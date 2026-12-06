@@ -15,6 +15,7 @@ const IGNORED_TOOLS = new Set([
   'save_playbook',
   'set_playbook_enabled',
   'read_bot_logs',
+  'restart_bot',
   'get_chat_history'
 ]);
 const COOLDOWN_MS = 10 * 60 * 1000;
