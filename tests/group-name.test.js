@@ -19,6 +19,10 @@ assert.match(PERSONAS.coder, /vscode-css-language-server/);
 assert.match(PERSONAS.coder, /tailwindcss-language-server/);
 assert.match(PERSONAS.coder, /vscode-json-language-server/);
 
+assert.ok(PERSONAS.interviewer, 'interviewer persona should be available');
+assert.match(PERSONAS.interviewer, /ONE concise interview question/);
+assert.match(PERSONAS.interviewer, /Score: X\/5/);
+
 const gid = '120363408783826030@g.us';
 
 assert.strictEqual(updateGroupName(gid, 'Kindpair Team'), true);

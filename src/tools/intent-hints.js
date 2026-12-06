@@ -68,6 +68,67 @@ const INTENT_HINTS = [
     terms: ['watch', 'monitor', 'track', 'stock', 'price', 'crypto', 'share', 'izle', 'qiymet']
   },
   {
+    names: ['open_admin_panel'],
+    terms: [
+      'admin panel',
+      'panel',
+      'dashboard',
+      'settings page',
+      'api key',
+      'ayarlar',
+      'idarə paneli'
+    ]
+  },
+  {
+    names: [
+      'get_feed_updates',
+      'add_feed_source',
+      'import_x_following',
+      'feed_setup_guide',
+      'start_feed_setup',
+      'list_feed_sources',
+      'remove_feed_source'
+    ],
+    terms: [
+      'feed',
+      'gmail',
+      'mailbox',
+      'email',
+      'poçt',
+      'linkedin',
+      'facebook',
+      'twitter',
+      'tweet',
+      'rss',
+      'posted',
+      'follow',
+      'yenilik',
+      'paylasim',
+      'paylasib',
+      'kim ne',
+      'following',
+      'izlediyim',
+      'instagram',
+      'gmail',
+      'app password',
+      'izlədiyim'
+    ]
+  },
+  {
+    names: [
+      'ios_status',
+      'ios_screen',
+      'ios_screenshot',
+      'ios_tap',
+      'ios_swipe',
+      'ios_type',
+      'ios_press_button',
+      'ios_open_app',
+      'ios_lock'
+    ],
+    terms: ['iphone', 'my phone', 'telefonumda', 'telefonu', 'telefonda', 'ipad']
+  },
+  {
     names: ['get_token_usage'],
     terms: ['token', 'usage', 'cost', 'cache', 'inputtokens', 'outputtokens']
   },

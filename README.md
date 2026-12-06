@@ -4,8 +4,8 @@ WhatsApp-native LLM assistant built on Baileys. It started as a sticker bot, but
 
 ## What It Does
 
-- Replies in WhatsApp groups and owner DMs.
-- Uses LLM providers through a shared router: Ollama, Gemini API, Gemini CLI, DeepSeek, Codex CLI, OpenCode/OpenRouter-compatible APIs, and LM Studio.
+- Talks on WhatsApp (groups and DMs), Telegram (private chats), or just the built-in web chat — pick any mix with `BOT_CHANNELS`; no messaging app is required.
+- Uses LLM providers through a shared router: Ollama, Gemini API, Gemini CLI, DeepSeek, Codex CLI, OpenCode, LM Studio, OpenAI, xAI Grok, Anthropic Claude, OpenRouter and Command Code — behind a privacy gate that refuses providers which may train on your chats.
 - Calls tools for weather, currency, news, web search, deep research, URL reading, rendered webpage reading, image search/send, chat-history lookup, memory, playbooks, scheduled jobs, and token usage.
 - Supports MCP servers so external tools can be added at runtime.
 - Stores chat history, image descriptions, sent image sources, durable memories, playbooks, scheduled jobs, and token usage in SQLite.
@@ -25,6 +25,18 @@ npm run doctor    # verifies everything required is configured
 npm start
 ```
 
+Web-only (no WhatsApp, no Telegram):
+
+```bash
+npm run setup -- --provider=gemini --set GEMINI_API_KEY=your_key --set BOT_CHANNELS=web
+npm start         # prints a one-time login link; later: npm run panel
+```
+
+Or skip the setup command: run `npm start` with no `.env`. The bot prints a one-time setup link
+(a free Cloudflare HTTPS link when `cloudflared` is installed, else a same-Wi-Fi link) where you
+pick channels (WhatsApp, Telegram, web), provider and API key; with WhatsApp it then continues to
+the QR code.
+
 Optional local web search (SearXNG):
 
 ```bash
@@ -40,7 +52,7 @@ npm run dev
 
 Scan the WhatsApp QR code when the process starts.
 
-The entrypoint is `index.js`; it loads `.env`, initializes storage, starts schedulers, starts the admin UI when enabled, and starts the WhatsApp bot.
+The entrypoint is `index.js`; it loads `.env` (or runs the one-time setup page when `OWNER_NUMBER` is missing), initializes storage, starts schedulers and starts the WhatsApp bot.
 
 ## Core Commands
 
@@ -68,6 +80,16 @@ LLM/provider controls:
 !bot provider codex
 !bot provider opencode
 !bot provider lmstudio
+!bot provider openai
+!bot provider grok
+!bot provider anthropic
+!bot provider openrouter
+!bot provider commandcode
+!bot privacy                       show which providers the privacy setting allows
+!bot privacy zdr|no_training|off   owner DM: set the level
+!bot privacy allow deepseek        owner DM: accept a provider despite its policy
+!bot privacy trust openai zdr      owner DM: you have a ZDR / paid agreement
+!bot panel                         owner DM: one-time login link to the admin web panel
 !bot model
 !bot model <provider> <model>
 !bot deepseek thinking
@@ -75,6 +97,7 @@ LLM/provider controls:
 !bot deepseek thinking disabled
 !bot deepseek thinking default
 !bot persona coder
+!bot persona interviewer
 !bot coder
 ```
 
@@ -85,7 +108,7 @@ Chat intelligence:
 !tldr
 !tasks
 !decide <topic>
-!ask <question>
+!ask <question>                Also answers about your feeds: "what's new on X?"
 !followups
 !translate <lang>
 !mood
@@ -121,10 +144,10 @@ Scheduling and durable agent state:
 !instruction add <text>
 !facts / !instructions
 !fact off <id> / !instruction delete <id>
-!clear                         Start a new session checkpoint; old history remains stored
+!clear                         Start a new checkpoint; old history and chat memory stay stored
 !reset / !newsession           Same as !clear
 !sessions                      List session checkpoints
-!session <id>                  Switch history back to a checkpoint
+!session <id>                  Switch history and chat memory back to a checkpoint
 !session all                   Disable checkpoint and use normal recent history
 
 !skills
@@ -231,6 +254,7 @@ Default playbooks include:
 - `build_error_resolver`
 - `documentation_sync`
 - `security_review`
+- `backend_interview_trainer`
 
 The bot can also create playbooks itself. Send a repo or docs URL and ask it to add it as a skill; it should read the source with web tools, distill the workflow, and save it with `save_playbook`.
 
@@ -264,6 +288,35 @@ Group auto-schedules:
 !bot news HH:MM
 !bot news off
 ```
+
+## Social And News Feeds
+
+Follow people and sources, then ask "what's new?" or get alerts when they post. See [docs/feeds.md](docs/feeds.md).
+
+Everything works for free; the paid X API is optional.
+
+- **LinkedIn / Facebook / Instagram**: read from their notification emails over IMAP (read-only, owner DM only). There is no official API for reading other people's posts, and scraping is not supported. Send `!feed setup email`: the bot replies with a one-time link where you enter your address and an app password, then it follows every platform it finds in your mailbox.
+- **X**: free through a self-hosted [RSSHub](rsshub/docker-compose.yml) (`RSSHUB_URL`), or the paid X API (`X_BEARER_TOKEN`). Follow accounts, X Lists, or import everyone you follow from your X data archive.
+- **RSS / Atom**: blogs, news, YouTube channels, Bluesky profiles (`https://bsky.app/profile/<handle>/rss`), Mastodon, Substack.
+
+```text
+!feed setup email                      connect your mailbox via a one-time link
+!feed guide linkedin|facebook|x|email  step-by-step help
+!feed add x @name @name2 @name3
+!feed add x https://x.com/i/lists/<id>
+!feed import x                         import who you follow from your X archive (free)
+!feed add rss <url> [label]
+!feed notify <id> on|off
+!feed list / !feed remove <id> / !feed check
+```
+
+Never paste passwords or API keys into the chat: the bot ignores messages that look like secrets and does not store them or send them to the model.
+
+In chat, just ask: "LinkedIn-də bu gün kim nə paylaşıb?" — the bot calls `get_feed_updates` and summarizes who posted what with links. For a daily digest: "hər səhər 9-da feed xülasəsi göndər".
+
+## iPhone Control
+
+The owner can ask the bot to operate their iPhone (open apps, read the screen, tap, type, swipe, screenshot) through [WebDriverAgent](https://github.com/appium/WebDriverAgent). No jailbreak is needed, and a free Apple ID is enough. Set `IOS_WDA_URL` after the one-time setup in [docs/ios.md](docs/ios.md). The `ios_*` tools are owner-DM only and stay hidden until the URL is set.
 
 ## Product And Market Watches
 
@@ -317,14 +370,19 @@ Query from WhatsApp:
 
 Create `.env` from `.env.example` and configure the providers you use. Only `OWNER_NUMBER` is required; every API key is optional and the matching feature is simply disabled when its key is empty.
 
-| Variable       | Purpose                                                                                                              |
-| -------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `OWNER_NUMBER` | **Required.** Your WhatsApp ID (`994501234567@s.whatsapp.net` or `<id>@lid`). The bot refuses to start without it.   |
-| `LLM_PROVIDER` | Default provider: `ollama`, `gemini`, `gemini_cli`, `deepseek`, `codex`, `opencode`, `lmstudio`.                     |
-| `*_API_KEY`    | Keys for LLM providers (Ollama, Gemini, DeepSeek, OpenCode) and tools (Serper, Brave, News API, GIPHY, AccuWeather). |
-| `SEARXNG_URL`  | Optional self-hosted SearXNG used as a search fallback (see Quick Start).                                            |
-| `ADMIN_UI_*`   | Optional local admin web UI. Keep it on `127.0.0.1` and set a strong `ADMIN_UI_TOKEN`.                               |
-| `REASONIX_*`   | Optional coding-agent integration.                                                                                   |
+| Variable                         | Purpose                                                                                                                                                           |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OWNER_NUMBER`                   | **Required.** Your WhatsApp ID (`994501234567@s.whatsapp.net` or `<id>@lid`). The bot refuses to start without it.                                                |
+| `LLM_PROVIDER`                   | Default provider: `ollama`, `gemini`, `gemini_cli`, `deepseek`, `codex`, `opencode`, `lmstudio`, `openai`, `grok`, `anthropic`, `openrouter`, `commandcode`.      |
+| `LLM_PRIVACY`                    | `no_training` (default), `zdr` or `off`. See "Data privacy" below.                                                                                                |
+| `*_API_KEY`                      | Keys for LLM providers (Ollama, Gemini, DeepSeek, OpenCode) and tools (Serper, Brave, News API, GIPHY, AccuWeather).                                              |
+| `SEARXNG_URL`                    | Optional self-hosted SearXNG used as a search fallback (see Quick Start).                                                                                         |
+| `ADMIN_UI_*`                     | Web panel + web chat, opened with a one-time link. `ADMIN_UI_ACCESS`: list of `auto`, `tailscale`, `funnel`, `cloudflare`, `lan`, `local`. See "Admin web panel". |
+| `BOT_CHANNELS`                   | `whatsapp`, `telegram`, `web` (comma list; web is always on). See "Channels".                                                                                     |
+| `TELEGRAM_BOT_TOKEN`             | Telegram bot from @BotFather; pair your account with `!bot telegram`. Saves `TELEGRAM_OWNER_ID`.                                                                  |
+| `WA_MARK_ONLINE`, `DM_AUTO_READ` | Default `false`. When `true`, the bot shows your account as online / marks DMs read, which silences your phone's notifications.                                   |
+| `IOS_WDA_URL`                    | iPhone control through WebDriverAgent, e.g. `http://127.0.0.1:8100` via `iproxy`. See [docs/ios.md](docs/ios.md).                                                 |
+| `REASONIX_*`                     | Optional coding-agent integration.                                                                                                                                |
 
 Built-in Ollama endpoints and personas live in `src/config.js`. The owner can always use DM mode; extra DM users are stored in SQLite and can be activated from WhatsApp with `!bot dm allow <phone|jid> [name]` or from the admin UI.
 
@@ -367,7 +425,21 @@ LMSTUDIO_MODEL=qwen3.5-35b-a3b
 LMSTUDIO_CONTEXT_LIMIT=131072
 ```
 
-OpenRouter can be used through the OpenCode-compatible adapter:
+### Data privacy
+
+Every request passes a privacy gate before it leaves the machine, including automatic fallbacks. `LLM_PRIVACY` sets the bar:
+
+| Level                   | Allowed                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `no_training` (default) | Ollama Cloud, LM Studio (local), OpenAI, Anthropic, Grok, OpenRouter, Command Code, paid OpenCode Zen models |
+| `zdr`                   | Ollama Cloud, local LM Studio, OpenRouter (`provider.zdr=true`), paid OpenCode Zen models                    |
+| `off`                   | everything                                                                                                   |
+
+Blocked at `no_training`: DeepSeek (no no-training promise, data stored in China), the free Gemini API (Google trains on it; set `GEMINI_PAID_TIER=true` with billing on), OpenCode free/stealth models (e.g. `big-pickle`, `*-free`), and Codex / Gemini CLI (depends on your login's data settings). A blocked provider is skipped; if nothing is left, the bot replies with the reason instead of answering. `!bot provider deepseek` is refused with the reason.
+
+Overrides (or `!bot privacy …` in the owner DM): `LLM_PRIVACY_ALLOW=deepseek` accepts a provider anyway; `LLM_PRIVACY_TRUST=openai:zdr` declares an agreement you have (OpenAI/Anthropic ZDR, xAI ZDR team setting). OpenRouter requests always carry `provider.data_collection=deny` (plus `zdr=true` at `zdr`). Anthropic requests enable server-side refusal fallbacks. The policy table in `src/providers/privacy.js` summarises each provider's published terms as of December 2026; check them yourself before relying on it.
+
+OpenRouter has its own adapter (`OPENROUTER_API_KEY`), or it can be used through the OpenCode-compatible adapter:
 
 ```env
 OPENCODE_API_URL=https://openrouter.ai/api/v1
@@ -428,25 +500,74 @@ SELF_DEV_AUTO_PROMOTE=true
 SELF_DEV_WATCH_INTERVAL_MS=60000
 ```
 
-Admin web UI:
+## Channels
 
-```env
-ADMIN_UI_ENABLED=true
-ADMIN_UI_HOST=127.0.0.1
-ADMIN_UI_PORT=8787
-ADMIN_UI_TOKEN=change_this_long_random_token
-```
+The same bot (tools, memory, history, schedules) can talk on several channels at once:
 
-When enabled, the bot process serves an authenticated admin UI at `http://127.0.0.1:8787`. Keep it bound to localhost and point `cloudflared` at that local address:
+| Channel    | How                                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| `web`      | Chat inside the web panel. Always on; the panel login is the identity, so only the owner uses it.  |
+| `whatsapp` | Baileys; needs `OWNER_NUMBER` and a QR scan.                                                       |
+| `telegram` | Bot API long polling (no webhook, no open port). Set `TELEGRAM_BOT_TOKEN`, then pair your account. |
 
-```yaml
-ingress:
-  - hostname: wpbot-admin.example.com
-    service: http://127.0.0.1:8787
-  - service: http_status:404
-```
+`BOT_CHANNELS` picks them (default: `whatsapp` if `OWNER_NUMBER` is set, `telegram` if
+`TELEGRAM_BOT_TOKEN` is set, plus `web`). Settings → Channels changes it from the panel.
 
-The admin UI exposes group settings, DM access activation, DM provider/model overrides, DeepSeek thinking/effort overrides, token usage totals, built-in tool toggles, and MCP server status.
+Telegram pairing: create a bot with @BotFather, set the token (Settings → Keys, or
+`npm run setup -- --set TELEGRAM_BOT_TOKEN=…`), restart, then press **Pair my Telegram account** in
+Settings → Channels (or send `!bot telegram`). It gives a one-time `t.me/<bot>?start=…` link (10
+minutes); whoever opens it becomes the owner and `TELEGRAM_OWNER_ID` is saved. Telegram supports
+private chats and text for now; other people go through the DM allowlist, like WhatsApp DMs. `/panel`
+and `/help` work as shortcuts.
+
+## Admin web panel
+
+There is no admin password to guess. Ask for a one-time login link:
+
+- WhatsApp: `!bot panel` in your private chat with the bot (or just ask "open the admin panel");
+- Telegram: `/panel`;
+- on the bot's computer: `npm run panel` (talks to the running bot over a local socket,
+  `.wpbot-admin.sock`, mode 0600; not reachable through tunnels).
+
+- The link works once and expires after 10 minutes. Opening it sets an HttpOnly, SameSite=Strict
+  session cookie (12 hours, kept in memory; `Secure` on HTTPS) and removes the token from the address bar.
+- Failed logins are rate limited (10 per IP and 50 in total per 15 minutes).
+- Writes need a JSON body from the same origin; pages are served with a strict CSP.
+
+The panel is mobile-first: on a phone it is a chat app with a bottom tab bar (Chat, DMs, Usage,
+Settings, More); from 900 px wide it switches to a sidebar layout.
+
+How the link is reached (`ADMIN_UI_ACCESS`, a comma list — each route gets its own link):
+
+| Mode             | Link                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `auto` (default) | `tailscale` if Tailscale is running, else `cloudflare` if possible, else `local`.                 |
+| `tailscale`      | `https://<machine>.<tailnet>.ts.net:8443`, only for your devices signed in to Tailscale. Private. |
+| `funnel`         | Tailscale Funnel: the same URL, public. Needs Funnel enabled for the tailnet.                     |
+| `cloudflare`     | Cloudflare quick tunnel (`https://….trycloudflare.com`): free, no account, no open ports, public. |
+| `lan`            | Same Wi-Fi only, plain HTTP via `<ip>.sslip.io`.                                                  |
+| `local`          | `http://127.0.0.1:8787`, only on the computer that runs the bot. Always included.                 |
+
+Use both with `ADMIN_UI_ACCESS=tailscale,cloudflare`. Tailscale runs `tailscale serve` (or `funnel`)
+in the foreground, so the mapping disappears when the bot stops; `ADMIN_UI_TAILSCALE_PORT` changes
+the HTTPS port (Funnel allows 443, 8443, 10000).
+
+cloudflared does not have to be installed: with `CLOUDFLARED_RUNNER=auto` (default) the bot uses
+the `cloudflared` binary if present, otherwise runs it in a throwaway Docker container
+(`--rm --cap-drop ALL --security-opt no-new-privileges`), so nothing is installed system-wide.
+`CLOUDFLARED_RUNNER=docker` forces the container. `ADMIN_UI_ENABLED=false` turns the panel off.
+
+The panel shows group settings, DM access, DM provider/model overrides, DeepSeek thinking/effort
+overrides, token usage, built-in tool toggles, MCP servers, scheduled jobs, health, logs and facts.
+**Chat** talks to the bot directly (replies stream in). **Settings** changes the channels, the
+default AI provider, the privacy level and allow/trust lists, the panel access modes, and API keys. Keys are write-only: the panel only shows whether a key is set. Everything
+is saved to `.env`; API keys and privacy apply at once, while the provider, channels, access and the
+Telegram token need a restart.
+
+**Health** shows the circuit breakers. An external service (search, news, weather, GIFs, currency,
+RSS hosts) or AI provider that keeps failing is paused and skipped instead of being waited on: 3
+failures in a row pause it for 1 minute (doubling on each new trip, up to 15 minutes); a rejected
+key or no credits (401/402/403) pauses it for 10 minutes. **Reset all** clears them.
 
 ## Self-Developing Kernel
 
@@ -482,7 +603,7 @@ src/media.js                media download/conversion helpers
 src/stickers.js             sticker cache and sticker search helpers
 src/group-config.js         per-group settings
 src/dm-config.js            per-DM provider/model settings
-src/admin-ui/*              authenticated local admin web UI
+src/admin-ui/*              admin web panel (one-time WhatsApp login links, tunnel)
 src/mcp/*                   MCP registry/client
 tests/*                     plain Node tests
 ```

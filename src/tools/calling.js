@@ -22,7 +22,7 @@ const { runExclusive } = require('../chat-turn-lock');
 const MAX_TOOL_CALL_DEPTH = 32;
 const MAX_READ_ONLY_DATA_TOOL_CALLS = Math.min(
   Math.max(Number.parseInt(process.env.MAX_READ_ONLY_DATA_TOOL_CALLS, 10) || 6, 1),
-  20
+  300
 );
 const MAX_ACTIVE_DISCOVERED_TOOLS = 12;
 
@@ -537,7 +537,15 @@ async function callLLMWithToolsLocked(
     return depthResult;
   } catch (err) {
     logger.error(`[LLM] callLLMWithTools error: ${err.message}`);
-    const errorResult = { text: null, images: [], files: [], audio: [] };
+    // A privacy refusal is an answer the user must see, not a silent failure.
+    const errorResult = {
+      text: err.privacyBlocked ? err.message : null,
+      // Why every provider failed; bot.js shows it to the owner only.
+      providerFailure: /All providers failed/.test(err.message || '') ? err.message : null,
+      images: [],
+      files: [],
+      audio: []
+    };
     await toolHooks.runOnLoopEnd(errorResult, loopContext);
     return errorResult;
   }

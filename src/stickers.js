@@ -1,7 +1,9 @@
 const fs = require('fs');
 const https = require('https');
 const sharp = require('sharp');
-const { DEFAULT_STICKER_URL, GIPHY_API_KEY } = require('./config');
+const { DEFAULT_STICKER_URL } = require('./config');
+const config = require('./config');
+const { serviceBreaker } = require('./services/breakers'); // keys are read live (the panel can change them)
 const { loadGroupConfig } = require('./group-config');
 const { downloadFile, convertToWebp } = require('./media');
 
@@ -48,13 +50,20 @@ function escapeRegex(str) {
 }
 
 async function searchGiphy(query, type = 'stickers') {
-  if (!GIPHY_API_KEY) return null;
-  const url = `https://api.giphy.com/v1/${type}/search?api_key=${GIPHY_API_KEY}&q=${encodeURIComponent(query)}&limit=8&rating=r`;
+  if (!config.GIPHY_API_KEY) return null;
+  const url = `https://api.giphy.com/v1/${type}/search?api_key=${config.GIPHY_API_KEY}&q=${encodeURIComponent(query)}&limit=8&rating=r`;
+  const breaker = serviceBreaker('giphy');
+  if (!breaker.allow()) return null;
   try {
     const res = await new Promise((resolve, reject) => {
       https.get(url, resolve).on('error', reject);
     });
-    if (res.statusCode !== 200) return null;
+    if (res.statusCode !== 200) {
+      breaker.failure(res.statusCode);
+      res.resume();
+      return null;
+    }
+    breaker.success();
     let data = '';
     for await (const chunk of res) data += chunk;
     const json = JSON.parse(data);
@@ -62,7 +71,8 @@ async function searchGiphy(query, type = 'stickers') {
     if (gifs.length === 0) return null;
     const pick = gifs[Math.floor(Math.random() * Math.min(gifs.length, 8))];
     return pick?.images?.original?.url || pick?.images?.downsized?.url || null;
-  } catch {
+  } catch (err) {
+    breaker.failure(err);
     return null;
   }
 }

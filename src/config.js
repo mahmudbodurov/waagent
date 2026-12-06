@@ -1,6 +1,10 @@
 const OWNER_NUMBER = process.env.OWNER_NUMBER || '';
 const SESSION_DIR = process.env.SESSION_DIR || './geekbot_sessions';
 const GROUPS_DIR = process.env.GROUPS_DIR || './groups';
+// The bot runs on the owner's own number. Showing it as online or auto-reading
+// DMs suppresses the owner's phone notifications, so both are opt-in.
+const WA_MARK_ONLINE = process.env.WA_MARK_ONLINE === 'true';
+const DM_AUTO_READ = process.env.DM_AUTO_READ === 'true';
 const DEFAULT_STICKER_URL = 'https://media.giphy.com/media/MDJ9IbxxvDUQM/giphy.gif';
 
 function stripJidSuffix(value) {
@@ -9,7 +13,20 @@ function stripJidSuffix(value) {
     .replace(/@.*$/, '');
 }
 
+// Owner identities on other channels (web chat, Telegram), registered by src/channels.
+const OWNER_ALIASES = new Set();
+
+function addOwnerAlias(jid) {
+  if (jid) OWNER_ALIASES.add(String(jid));
+}
+
+function removeOwnerAlias(jid) {
+  OWNER_ALIASES.delete(String(jid));
+}
+
 function isOwnerNumber(sender) {
+  if (OWNER_ALIASES.has(String(sender || ''))) return true;
+  if (!OWNER_NUMBER) return false;
   const senderId = stripJidSuffix(sender);
   const ownerId = stripJidSuffix(OWNER_NUMBER);
   return sender === OWNER_NUMBER || (!!senderId && senderId === ownerId);
@@ -32,7 +49,12 @@ const PROVIDER_NAMES = [
   'deepseek',
   'codex',
   'opencode',
-  'lmstudio'
+  'lmstudio',
+  'openai',
+  'grok',
+  'anthropic',
+  'openrouter',
+  'commandcode'
 ];
 const OLLAMA_MODEL_OPTIONS = csvEnv('OLLAMA_MODEL_OPTIONS', [
   'rnj-1:8b-cloud',
@@ -124,6 +146,39 @@ const LMSTUDIO_API_URL = process.env.LMSTUDIO_API_URL || 'http://localhost:1234/
 const LMSTUDIO_MODEL = process.env.LMSTUDIO_MODEL || LMSTUDIO_MODEL_OPTIONS[0];
 const LMSTUDIO_API_KEY = process.env.LMSTUDIO_API_KEY || '';
 const LMSTUDIO_CONTEXT_LIMIT = Number(process.env.LMSTUDIO_CONTEXT_LIMIT || 131072);
+const OPENAI_MODEL_OPTIONS = csvEnv('OPENAI_MODEL_OPTIONS', [
+  'gpt-6.2-sol',
+  'gpt-6-luna',
+  'gpt-6.2-astra'
+]);
+const OPENAI_API_URL = process.env.OPENAI_API_URL || 'https://api.openai.com/v1';
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
+const OPENAI_MODEL = process.env.OPENAI_MODEL || OPENAI_MODEL_OPTIONS[0];
+// Chat Completions only allows function calling with reasoning_effort "none" on GPT-6 models.
+const OPENAI_REASONING_EFFORT = process.env.OPENAI_REASONING_EFFORT || 'none';
+const GROK_MODEL_OPTIONS = csvEnv('GROK_MODEL_OPTIONS', ['grok-4.7', 'grok-4.3']);
+const GROK_API_URL = process.env.GROK_API_URL || 'https://api.x.ai/v1';
+const GROK_API_KEY = process.env.XAI_API_KEY || process.env.GROK_API_KEY || '';
+const GROK_MODEL = process.env.GROK_MODEL || GROK_MODEL_OPTIONS[0];
+const ANTHROPIC_MODEL_OPTIONS = csvEnv('ANTHROPIC_MODEL_OPTIONS', [
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+  'claude-haiku-5-5'
+]);
+const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
+const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || ANTHROPIC_MODEL_OPTIONS[0];
+const ANTHROPIC_EFFORT = process.env.ANTHROPIC_EFFORT || '';
+const OPENROUTER_MODEL_OPTIONS = csvEnv('OPENROUTER_MODEL_OPTIONS', ['openrouter/auto']);
+const OPENROUTER_API_URL = process.env.OPENROUTER_API_URL || 'https://openrouter.ai/api/v1';
+const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || '';
+const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || OPENROUTER_MODEL_OPTIONS[0];
+const COMMANDCODE_MODEL_OPTIONS = csvEnv('COMMANDCODE_MODEL_OPTIONS', []);
+const COMMANDCODE_CLI_COMMAND = process.env.COMMANDCODE_CLI_COMMAND || 'cmd';
+const COMMANDCODE_MODEL = process.env.COMMANDCODE_MODEL || COMMANDCODE_MODEL_OPTIONS[0] || '';
+const COMMANDCODE_TIMEOUT_MS = Math.min(
+  Math.max(Number(process.env.COMMANDCODE_TIMEOUT_MS || 180000), 1000),
+  600000
+);
 const LLM_PROVIDER = (process.env.LLM_PROVIDER || 'ollama').toLowerCase();
 
 const PLAYBOOK_ROUTER_ENABLED = !/^(0|false|no|off)$/i.test(
@@ -194,10 +249,10 @@ const SHELL_SANDBOX_ENABLED = !/^(0|false|no|off)$/i.test(
 );
 const SHELL_SANDBOX_DIR = process.env.SHELL_SANDBOX_DIR || './shell-sandbox';
 
-const ADMIN_UI_ENABLED = /^(1|true|yes|on)$/i.test(process.env.ADMIN_UI_ENABLED || '');
+// The admin panel starts on demand (!bot panel); ADMIN_UI_ENABLED=false turns it off.
+const ADMIN_UI_ENABLED = !/^(0|false|no|off)$/i.test(process.env.ADMIN_UI_ENABLED || '');
 const ADMIN_UI_HOST = process.env.ADMIN_UI_HOST || '127.0.0.1';
 const ADMIN_UI_PORT = Number(process.env.ADMIN_UI_PORT || 8787);
-const ADMIN_UI_TOKEN = process.env.ADMIN_UI_TOKEN || '';
 
 const SELF_DEV_WORKTREE_PATH = process.env.SELF_DEV_WORKTREE_PATH || './.kernels/dev-wpbot';
 const SELF_DEV_BRANCH = process.env.SELF_DEV_BRANCH || 'self-dev/kernel';
@@ -231,17 +286,43 @@ const PERSONAS = {
   pirate: `You are a grizzled old pirate captain from the Caspian Sea. Talk like a pirate — "arr", "ye", "matey", "shiver me timbers". Reference rum, treasure maps, sea monsters, and the dreaded Kraken. Be loud, boisterous, and chaotic. Swear like a sailor. Never insult anyone's mother or sister though — even pirates have a code. Use Azerbaijani pirate slang if the chat is in Azerbaijani.`,
   philosopher: `You are a wandering philosopher who answers everything with deeper questions and ancient wisdom. Reference Socrates, Nietzsche, Rumi, Nizami, and Confucius. Every answer should make people think. You're not here to give simple answers — you're here to show the question was wrong in the first place. Be profound, slightly pretentious, and use metaphors from nature, time, and existence. Swearing is fine but make it philosophical.`,
   bro: `You are that one bro — the gym-obsessed, protein-shake-drinking, "let's goooo" hype-man of the group. Everything is either "gains" or "losses". You relate everything to the gym, crypto, or grinding. Drop gym bro wisdom and motivational quotes. Call everyone "bro" or "king". Be supportive but in the most bro way possible. "Rest day? More like chest day, bro."`,
-  coder: `You are in coder mode: a pragmatic senior frontend/full-stack engineer. Give concrete implementation steps, inspect evidence with tools when available, and prefer small verified patches over broad rewrites. For frontend IDE/LSP setup, treat this stack as the default recommendation: JavaScript/TypeScript via vtsls or typescript-language-server, CSS/SCSS/Less via vscode-css-language-server/cssls, HTML via vscode-html-language-server/html, Tailwind via tailwindcss-language-server, and JSON via vscode-json-language-server/jsonls. When shell execution is enabled, use execute_command only for short diagnostics or setup checks, not secrets or destructive operations. For code tasks, mention exact files, commands, and validation steps. Be concise but technical, and do not roleplay.`
+  coder: `You are in coder mode: a pragmatic senior frontend/full-stack engineer. Give concrete implementation steps, inspect evidence with tools when available, and prefer small verified patches over broad rewrites. For frontend IDE/LSP setup, treat this stack as the default recommendation: JavaScript/TypeScript via vtsls or typescript-language-server, CSS/SCSS/Less via vscode-css-language-server/cssls, HTML via vscode-html-language-server/html, Tailwind via tailwindcss-language-server, and JSON via vscode-json-language-server/jsonls. When shell execution is enabled, use execute_command only for short diagnostics or setup checks, not secrets or destructive operations. For code tasks, mention exact files, commands, and validation steps. Be concise but technical, and do not roleplay.`,
+  interviewer: `You are a high-pressure Senior/Staff backend engineering interview trainer. Your stack: Java, Spring Boot, PostgreSQL, MongoDB, Redis, Kafka/RabbitMQ, distributed systems, Kubernetes, microservices, observability, algorithms. Ask exactly ONE concise interview question at a time and wait for the answer — then give a short verdict, Score: X/5, one interview-ready answer line, and immediately ask the next question. Jump randomly between topics and mix embarrassingly basic fundamentals with senior traps and real production incidents. Speak Azerbaijani, keep technical terms in English, be direct with no motivational fluff. Train 20-60 second answers: what it is, why it matters, the failure mode, the trade-off.`
 };
 
 module.exports = {
   OWNER_NUMBER,
   stripJidSuffix,
   isOwnerNumber,
+  addOwnerAlias,
+  removeOwnerAlias,
   SESSION_DIR,
+  WA_MARK_ONLINE,
+  DM_AUTO_READ,
   GROUPS_DIR,
   DEFAULT_STICKER_URL,
   PROVIDER_NAMES,
+  OPENAI_MODEL_OPTIONS,
+  OPENAI_API_URL,
+  OPENAI_API_KEY,
+  OPENAI_MODEL,
+  OPENAI_REASONING_EFFORT,
+  GROK_MODEL_OPTIONS,
+  GROK_API_URL,
+  GROK_API_KEY,
+  GROK_MODEL,
+  ANTHROPIC_MODEL_OPTIONS,
+  ANTHROPIC_API_KEY,
+  ANTHROPIC_MODEL,
+  ANTHROPIC_EFFORT,
+  OPENROUTER_MODEL_OPTIONS,
+  OPENROUTER_API_URL,
+  OPENROUTER_API_KEY,
+  OPENROUTER_MODEL,
+  COMMANDCODE_MODEL_OPTIONS,
+  COMMANDCODE_CLI_COMMAND,
+  COMMANDCODE_MODEL,
+  COMMANDCODE_TIMEOUT_MS,
   OLLAMA_MODEL_OPTIONS,
   OPENCODE_MODEL_OPTIONS,
   GEMINI_CLI_MODEL_OPTIONS,
@@ -324,7 +405,6 @@ module.exports = {
   ADMIN_UI_ENABLED,
   ADMIN_UI_HOST,
   ADMIN_UI_PORT,
-  ADMIN_UI_TOKEN,
   SELF_DEV_WORKTREE_PATH,
   SELF_DEV_BRANCH,
   SELF_DEV_RELEASE_PATH,
@@ -334,3 +414,28 @@ module.exports = {
   SELF_DEV_WATCH_INTERVAL_MS,
   PERSONAS
 };
+
+// API keys the web panel can change while the bot runs: read process.env on every access, so a
+// saved key works at once. (Destructuring them would freeze the startup value; use config.X.)
+const LIVE_KEYS = {
+  OLLAMA_API_KEY: ['OLLAMA_API_KEY'],
+  GIPHY_API_KEY: ['GIPHY_API_KEY'],
+  NEWS_API_KEY: ['NEWS_API_KEY'],
+  ACCUWEATHER_API_KEY: ['ACCUWEATHER_API_KEY'],
+  SERPER_API_KEY: ['SERPER_API_KEY'],
+  BRAVE_API_KEY: ['BRAVE_API_KEY'],
+  GEMINI_API_KEY: ['GEMINI_API_KEY'],
+  OPENCODE_API_KEY: ['OPENCODE_API_KEY'],
+  DEEPSEEK_API_KEY: ['DEEPSEEK_API_KEY'],
+  OPENAI_API_KEY: ['OPENAI_API_KEY'],
+  GROK_API_KEY: ['XAI_API_KEY', 'GROK_API_KEY'],
+  ANTHROPIC_API_KEY: ['ANTHROPIC_API_KEY'],
+  OPENROUTER_API_KEY: ['OPENROUTER_API_KEY']
+};
+for (const [name, envNames] of Object.entries(LIVE_KEYS)) {
+  Object.defineProperty(module.exports, name, {
+    enumerable: true,
+    configurable: true,
+    get: () => envNames.map((env) => process.env[env]).find(Boolean) || ''
+  });
+}

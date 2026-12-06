@@ -21,6 +21,7 @@ const {
 } = require('../../mcp/mcp-registry');
 const {
   providerDisplayName,
+  providerChoiceError,
   sendProviderModelSelection,
   parseModelCommand,
   parseDeepSeekThinkingCommand,
@@ -132,7 +133,7 @@ async function handleDmHelp(sock, from, msg) {
 !tasks — extract action items
 !decide <topic> — what was decided about X?
 !translate <lang> — translate quoted message
-!ask <question> — ask AI about chat context
+!ask <question> — ask AI about chat context or your feeds ("what's new on LinkedIn?")
 !mood — group vibe check
 !followups — pending commitments
 
@@ -151,6 +152,21 @@ async function handleDmHelp(sock, from, msg) {
 📰 !digest — daily digest
 📰 !news — daily news summary
 
+🛠️ !bot panel — one-time login link to the admin web panel (owner)
+✈️ !bot telegram — one-time link that pairs your Telegram account as owner
+
+📰 Feeds (X / LinkedIn / Facebook / RSS):
+!feed list / !feed check — sources / last 24h
+!feed setup email — connect your mailbox via a one-time link (owner)
+!feed detect — follow every platform found in your mailbox (owner)
+!feed add x @name @name2 — follow X accounts (free with RSSHub)
+!feed add x https://x.com/i/lists/<id> — follow an X List
+!feed add rss <url> [label] — follow any RSS/Atom feed
+!feed import x — import who you follow from your X archive (free)
+!feed notify <id> on|off / !feed remove <id>
+!feed guide linkedin|facebook|x|email — step-by-step help
+Never type passwords here; use the !feed setup link.
+
 🔧 Per-Group Triggers:
 !bot trigger <groupJID> <word> — add trigger (send with image)
 !bot trigger list <groupJID> — list triggers
@@ -163,7 +179,7 @@ async function handleDmHelp(sock, from, msg) {
 
 🎭 Per-Group Persona:
 !bot persona — show current persona
-!bot persona <name> — set persona (default, insult, interstellar, hal, pirate, philosopher, bro, coder)
+!bot persona <name> — set persona (default, insult, interstellar, hal, pirate, philosopher, bro, coder, interviewer)
 !bot coder — enable coder mode
 
 👮 Admin:
@@ -726,6 +742,11 @@ async function handleDmModel(sock, from, msg, cmd, text, dmKey) {
     await sendProviderModelSelection(sock, from, msg, 'DM', parsed.provider, dmKey);
     return true;
   }
+  const modelError = providerChoiceError(parsed.provider, parsed.model);
+  if (modelError) {
+    await sock.sendMessage(from, { text: modelError }, { quoted: msg });
+    return true;
+  }
   setDmProvider(parsed.provider);
   if (parsed.model) setDmModel(parsed.model);
   await sock.sendMessage(
@@ -772,6 +793,11 @@ async function handleDmProvider(sock, from, msg, cmd, text, dmKey) {
     .toLowerCase();
   if (!provider) {
     await sendProviderModelSelection(sock, from, msg, 'DM', getDmProvider(), dmKey);
+    return true;
+  }
+  const providerError = providerChoiceError(provider);
+  if (providerError) {
+    await sock.sendMessage(from, { text: providerError }, { quoted: msg });
     return true;
   }
   setDmProvider(provider);

@@ -58,6 +58,83 @@ const TOOL_DISCOVERY_TOOL = {
   }
 };
 
+const IOS_SAFETY =
+  'Owner-only iPhone control through WebDriverAgent. Before sending messages, calling, paying, deleting or changing settings on the phone, confirm with the owner first.';
+
+function iosTool(name, description, properties = {}, required = []) {
+  return {
+    type: 'function',
+    function: {
+      name,
+      description: `${description} ${IOS_SAFETY}`,
+      parameters: { type: 'object', properties, required }
+    }
+  };
+}
+
+const IOS_TOOLS = [
+  iosTool(
+    'ios_status',
+    "Check whether the owner's iPhone is connected and which iOS version it runs."
+  ),
+  iosTool(
+    'ios_screen',
+    'Read what is on the iPhone screen right now: foreground app and visible elements with labels and tap coordinates. Call this before tapping and after each action to see the result.'
+  ),
+  iosTool(
+    'ios_screenshot',
+    'Take a screenshot of the iPhone and send it to the chat as an image. You cannot see the image; use ios_screen to read the screen.',
+    { caption: { type: 'string', description: 'Optional caption for the image.' } }
+  ),
+  iosTool(
+    'ios_tap',
+    'Tap on the iPhone screen, either on an element by its visible label (preferred) or at x,y screen points from ios_screen.',
+    {
+      label: { type: 'string', description: 'Visible label/name of the element to tap.' },
+      x: { type: 'number', description: 'X in screen points (used when label is empty).' },
+      y: { type: 'number', description: 'Y in screen points (used when label is empty).' },
+      long: { type: 'boolean', description: 'Long-press instead of a tap. Default false.' }
+    }
+  ),
+  iosTool(
+    'ios_swipe',
+    'Swipe on the iPhone screen. Give a direction ("up" shows content below, "down" content above, left/right for pages) or exact from/to points.',
+    {
+      direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] },
+      from_x: { type: 'number' },
+      from_y: { type: 'number' },
+      to_x: { type: 'number' },
+      to_y: { type: 'number' }
+    }
+  ),
+  iosTool(
+    'ios_type',
+    'Type text into the focused field on the iPhone. Tap the field with ios_tap first.',
+    {
+      text: { type: 'string', description: 'Text to type.' },
+      submit: { type: 'boolean', description: 'Press return after typing. Default false.' }
+    },
+    ['text']
+  ),
+  iosTool(
+    'ios_press_button',
+    'Press a hardware button on the iPhone.',
+    {
+      button: { type: 'string', enum: ['home', 'volumeUp', 'volumeDown'] }
+    },
+    ['button']
+  ),
+  iosTool(
+    'ios_open_app',
+    'Open an app on the iPhone by name (Settings, Safari, WhatsApp, Instagram, …) or bundle id. Unknown names are opened via Spotlight search.',
+    { app: { type: 'string', description: 'App name or bundle id, e.g. "Settings".' } },
+    ['app']
+  ),
+  iosTool('ios_lock', 'Lock the iPhone screen, or wake it (the passcode is never entered).', {
+    locked: { type: 'boolean', description: 'true = lock (default), false = wake.' }
+  })
+];
+
 const LLM_TOOLS = [
   {
     type: 'function',
@@ -1356,6 +1433,175 @@ const LLM_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'add_feed_source',
+      description:
+        'Follow a person or source so their new posts can be reported later. kind=x follows an X/Twitter account or X List (free via self-hosted RSSHub, or the paid X API); kind=email reads LinkedIn/Facebook/Instagram/X notification emails from the owner mailbox (owner DM only; this is how LinkedIn and Facebook updates are followed); kind=rss follows any RSS/Atom feed (blogs, news, YouTube, Bluesky, Mastodon, Substack).',
+      parameters: {
+        type: 'object',
+        properties: {
+          kind: {
+            type: 'string',
+            enum: ['x', 'email', 'rss'],
+            description: 'Source type.'
+          },
+          target: {
+            type: 'string',
+            description:
+              'x: username, profile URL or list URL (https://x.com/i/lists/<id>). email: linkedin, facebook, instagram, x, or a sender domain/address. rss: feed URL.'
+          },
+          label: {
+            type: 'string',
+            description: 'Optional short display name.'
+          },
+          notify: {
+            type: 'boolean',
+            description:
+              'Send new posts to this chat as soon as they are found. Default false (pull only).'
+          },
+          frequency_minutes: {
+            type: 'number',
+            description: 'Polling interval. Minimum 10 (rss/email) or 30 (x). Default 60.'
+          }
+        },
+        required: ['kind', 'target']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'import_x_following',
+      description:
+        "Follow every X/Twitter account that the given user follows (e.g. the user's own X account), as x feed sources in this chat. Use when the user asks to import or follow everyone they follow on X. Limited by the free feed slots of the chat (50 total).",
+      parameters: {
+        type: 'object',
+        properties: {
+          username: {
+            type: 'string',
+            description: 'X username or profile URL whose following list is imported.'
+          },
+          limit: {
+            type: 'number',
+            description: 'Optional maximum number of accounts to add.'
+          },
+          notify: {
+            type: 'boolean',
+            description: 'Push new posts to the chat as they appear. Default false.'
+          }
+        },
+        required: ['username']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'feed_setup_guide',
+      description:
+        'Get step-by-step setup instructions for following LinkedIn, Facebook, Instagram or X, or for connecting the mailbox safely. Use when the user asks how to connect these accounts. Never ask the user for passwords, app passwords or API keys in chat; the guide explains the one-time setup link.',
+      parameters: {
+        type: 'object',
+        properties: {
+          topic: {
+            type: 'string',
+            enum: ['linkedin', 'facebook', 'instagram', 'x', 'email'],
+            description: 'What to set up.'
+          }
+        },
+        required: ['topic']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'start_feed_setup',
+      description:
+        'Send the user a one-time secure link to connect their mailbox (to follow LinkedIn/Facebook/X notification emails) or to upload their X archive following.js. Use when the user asks to connect/link their email, Gmail, LinkedIn, Facebook, or to import who they follow on X. Owner DM only. The link is sent directly to the chat; never ask for passwords in chat.',
+      parameters: {
+        type: 'object',
+        properties: {
+          what: {
+            type: 'string',
+            enum: ['email', 'x_archive'],
+            description:
+              'email = connect mailbox; x_archive = upload following.js from the X data archive.'
+          }
+        },
+        required: ['what']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'open_admin_panel',
+      description:
+        'Send the owner a one-time login link to the bot admin web panel (settings, providers, API keys, privacy, groups, usage, logs). Use when the owner asks to open the admin panel, dashboard, settings page or to change API keys/provider in a browser. Owner DM only. The link is sent directly to the chat.',
+      parameters: { type: 'object', properties: {}, required: [] }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_feed_sources',
+      description:
+        'List the X accounts, email notification sources and RSS feeds this chat follows.',
+      parameters: { type: 'object', properties: {}, required: [] }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'remove_feed_source',
+      description: 'Stop following a feed source by id.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'number', description: 'Feed source id from list_feed_sources.' }
+        },
+        required: ['id']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_feed_updates',
+      description:
+        "Get recent posts and updates from followed sources (X, LinkedIn, Facebook, RSS). Use when the user asks what's new, who posted what, or for a feed digest. Refreshes stale sources first.",
+      parameters: {
+        type: 'object',
+        properties: {
+          since_hours: {
+            type: 'number',
+            description: 'Look-back window in hours. Default 24.'
+          },
+          kind: {
+            type: 'string',
+            enum: ['x', 'email', 'rss'],
+            description: 'Optional source type filter.'
+          },
+          source_id: {
+            type: 'number',
+            description: 'Optional single source id.'
+          },
+          unseen_only: {
+            type: 'boolean',
+            description: 'Only items not returned before. Default false.'
+          },
+          limit: {
+            type: 'number',
+            description: 'Maximum items. Default 30, max 100.'
+          }
+        },
+        required: []
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'get_token_usage',
       description:
         'Get LLM token usage metrics, including input tokens, output tokens, cache hit tokens, and cache miss tokens. Use when the user asks about token usage, provider usage, costs, or cache metrics.',
@@ -1478,7 +1724,7 @@ const LLM_TOOLS = [
         required: ['session_id']
       }
     }
-  }
+  },
   // {
   //     type: "function",
   //     function: {
@@ -1536,6 +1782,7 @@ const LLM_TOOLS = [
   //         },
   //     },
   // },
+  ...IOS_TOOLS
 ];
 
 function buildToolUseInstruction() {
@@ -1564,8 +1811,10 @@ function buildToolUseInstruction() {
 - If the user asks the bot to repeat future work, for example every morning, hourly, weekly, every 30 minutes, or recurring checks/research/summaries, call create_recurring_task instead of creating multiple one-shot jobs.
 - If the user asks to change, move, update, or reschedule an existing scheduled job, use list_scheduled_jobs if needed to identify the pending job id, then call reschedule_scheduled_job. Do not create a duplicate job when the user says to change an existing one.
 - If the user asks to watch, monitor, track, or notify about product stock/price or market/share/crypto price movement, create the appropriate watch with create_product_watch or create_market_watch.
+- If the user asks what is new from people, accounts or sources they follow (X, LinkedIn, Facebook, blogs, RSS), or for a social/feed digest, call get_feed_updates and summarize who posted what, grouped by person, with links. If nothing is followed yet, explain add_feed_source. To follow everyone the user follows on X: if import_x_following fails because the paid X API is not configured, tell the user to send !feed import x (free import from their X data archive). For connecting LinkedIn/Facebook/email or any account, call feed_setup_guide and relay the steps. Never ask for or accept passwords, app passwords, tokens or API keys in chat; secrets are entered only on the one-time link: when the user wants to connect their email/LinkedIn/Facebook or import their X follows from the archive, call start_feed_setup (it sends the link itself). When the owner wants the admin panel, a settings page or to change API keys or the AI provider, call open_admin_panel (it sends the link itself). LinkedIn and Facebook are followed through their notification emails (kind=email), never by scraping. For daily feed digests create a recurring task whose instruction calls get_feed_updates.
 - If the user asks about token usage, input/output tokens, cache hits, cache misses, provider usage, or cost-related metrics, call get_token_usage.
 - If an async operation needs a brief pause before checking again, call wait with a small duration, then continue with the next relevant tool call. Do not use wait to avoid answering.
+- If the owner asks to do something on their iPhone, use the ios_* tools: ios_open_app, then ios_screen to read the screen, ios_tap/ios_type/ios_swipe to act, and ios_screen again to verify each step. Prefer tapping by label. Ask the owner before sending messages, calling, buying, deleting or changing settings on the phone, and never enter passcodes or passwords.
 - If the admin has enabled execute_command and the user explicitly asks you to run a local shell command, use it for short diagnostics only. Do not use shell commands to read secrets, session files, credentials, or destructive paths; prefer safer built-in tools where available.
 - If the user asks to compare you/this bot/your own capabilities with another agent, or explicitly says to use fs/file tools for yourself, inspect the local repository before answering. Allowed directories alone are not evidence. Use the filesystem tools to read the repo tree and key files such as package.json, README.md, src/bot.js, src/llm.js, src/history.js, src/tools/definitions.js, src/tools/executor.js, and src/tools/calling.js when available. Cite what you actually inspected and say when files are missing.
 - Reusable playbooks may appear in the prompt. Follow them when relevant; use list_playbooks/get_playbook when the user asks about available skills or names a playbook.

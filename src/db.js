@@ -273,6 +273,48 @@ function initDb() {
         CREATE INDEX IF NOT EXISTS idx_watch_alerts_watcher
             ON watch_alerts (watcherId, sentAt);
 
+        CREATE TABLE IF NOT EXISTS feed_sources
+        (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            chatKey          TEXT    NOT NULL,
+            createdBy        TEXT,
+            kind             TEXT    NOT NULL,
+            label            TEXT    NOT NULL,
+            target           TEXT    NOT NULL,
+            configJson       TEXT,
+            notify           INTEGER NOT NULL DEFAULT 0,
+            frequencyMinutes INTEGER NOT NULL DEFAULT 60,
+            status           TEXT    NOT NULL DEFAULT 'active',
+            lastCheckedAt    INTEGER,
+            lastError        TEXT,
+            nextCheckAt      INTEGER NOT NULL,
+            createdAt        INTEGER NOT NULL,
+            updatedAt        INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_feed_sources_due
+            ON feed_sources (status, nextCheckAt);
+        CREATE INDEX IF NOT EXISTS idx_feed_sources_chat
+            ON feed_sources (chatKey, status);
+
+        CREATE TABLE IF NOT EXISTS feed_items
+        (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            sourceId    INTEGER NOT NULL,
+            chatKey     TEXT    NOT NULL,
+            externalId  TEXT    NOT NULL,
+            author      TEXT,
+            title       TEXT,
+            url         TEXT,
+            summary     TEXT,
+            publishedAt INTEGER,
+            fetchedAt   INTEGER NOT NULL,
+            notifiedAt  INTEGER,
+            seenAt      INTEGER,
+            UNIQUE (sourceId, externalId)
+        );
+        CREATE INDEX IF NOT EXISTS idx_feed_items_chat
+            ON feed_items (chatKey, fetchedAt);
+
         CREATE TABLE IF NOT EXISTS llm_token_usage
         (
             id              INTEGER PRIMARY KEY AUTOINCREMENT,

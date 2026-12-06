@@ -49,6 +49,8 @@ const {
 const { predictFromObservations } = require('../../services/watchers');
 const { discoverToolsForRequest, formatDiscoveryResult } = require('../discovery');
 const { executeCommandTool } = require('./shell');
+const { feedToolHandlers } = require('./feed-handlers');
+const { iosToolHandlers } = require('./ios-handlers');
 const { checkBlockedFilePaths } = require('./file-guard');
 const {
   WAIT_TOOL_MAX_MS,
@@ -129,7 +131,9 @@ function createBuiltinToolHandlers() {
     discover_projects: discoverProjectsTool,
     run_reasonix: runReasonixTool,
     get_reasonix_result: getReasonixResultTool,
-    approve_reasonix: approveReasonixTool
+    approve_reasonix: approveReasonixTool,
+    ...feedToolHandlers,
+    ...iosToolHandlers
   };
 }
 

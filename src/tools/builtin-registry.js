@@ -78,10 +78,41 @@ const BUILTIN_TOOL_GROUPS = [
     ]
   },
   {
+    id: 'feeds',
+    label: 'Feeds',
+    description:
+      'Follow X accounts, LinkedIn/Facebook notification emails and RSS feeds; report new posts.',
+    tools: [
+      'add_feed_source',
+      'import_x_following',
+      'feed_setup_guide',
+      'start_feed_setup',
+      'list_feed_sources',
+      'remove_feed_source',
+      'get_feed_updates'
+    ]
+  },
+  {
+    id: 'iphone',
+    label: 'iPhone',
+    description: 'Owner iPhone control.',
+    tools: [
+      'ios_status',
+      'ios_screen',
+      'ios_screenshot',
+      'ios_tap',
+      'ios_swipe',
+      'ios_type',
+      'ios_press_button',
+      'ios_open_app',
+      'ios_lock'
+    ]
+  },
+  {
     id: 'diagnostics',
     label: 'Diagnostics',
-    description: 'Usage metrics and high-risk local shell diagnostics.',
-    tools: ['get_token_usage', 'execute_command']
+    description: 'Usage metrics, the admin panel login link and high-risk local shell diagnostics.',
+    tools: ['get_token_usage', 'execute_command', 'open_admin_panel']
   },
   {
     id: 'other',
@@ -144,6 +175,7 @@ function getBuiltinToolName(tool) {
 function isBuiltinToolEnabled(name) {
   const toolName = normalizeToolName(name);
   if (!toolName) return false;
+  if (toolName.startsWith('ios_') && !String(process.env.IOS_WDA_URL || '').trim()) return false;
   const config = loadBuiltinToolRegistry().tools[toolName];
   if (!config && DEFAULT_DISABLED_BUILTIN_TOOLS.has(toolName)) return false;
   return config?.enabled !== false;

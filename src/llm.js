@@ -1,5 +1,6 @@
 const https = require('https');
-const { OLLAMA_MODEL, OLLAMA_URL, PERSONAS, OLLAMA_API_KEY } = require('./config');
+const { OLLAMA_MODEL, OLLAMA_URL, PERSONAS } = require('./config');
+const config = require('./config'); // keys are read live (the panel can change them)
 const { logger } = require('./logger');
 const { loadGroupConfig } = require('./group-config');
 const { formatHistoryWithMeta, recordTokenUsage } = require('./history');
@@ -66,7 +67,7 @@ Input: "salam" -> \\bs[aə]l[aə]m\\b`;
           headers: {
             'Content-Type': 'application/json',
             'Content-Length': Buffer.byteLength(body),
-            Authorization: `Bearer ${OLLAMA_API_KEY}`
+            Authorization: `Bearer ${config.OLLAMA_API_KEY}`
           }
         },
         resolve

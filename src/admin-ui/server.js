@@ -1,14 +1,9 @@
-const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const { URL } = require('url');
 
 const {
-  ADMIN_UI_ENABLED,
-  ADMIN_UI_HOST,
-  ADMIN_UI_PORT,
-  ADMIN_UI_TOKEN,
   isOwnerNumber,
   PROVIDER_NAMES,
   OLLAMA_MODEL_OPTIONS,
@@ -18,6 +13,10 @@ const {
   LMSTUDIO_MODEL_OPTIONS,
   PERSONAS
 } = require('../config');
+const appConfig = require('../config');
+const { evaluateProvider } = require('../providers/privacy');
+const { adminAuth, clientIp, sessionCookie, clearCookie } = require('./auth');
+const { readSettings, updateSettings } = require('./settings');
 const { logger, LOG_DIR, getCurrentLogFilePath } = require('../logger');
 const { loadGroupConfig, saveGroupConfig, listGroupConfigs } = require('../group-config');
 const {
@@ -45,6 +44,7 @@ const {
   getUsageSummaryByGroup,
   getToolUsageSummary,
   getAllowedDmUser,
+  getMessageHistory,
   listAllowedDmUsers,
   listScheduledJobs,
   normalizeDmUserId,
@@ -60,7 +60,12 @@ const PROVIDER_MODEL_OPTIONS = {
   gemini_cli: GEMINI_CLI_MODEL_OPTIONS,
   deepseek: DEEPSEEK_MODEL_OPTIONS,
   opencode: OPENCODE_MODEL_OPTIONS,
-  lmstudio: LMSTUDIO_MODEL_OPTIONS
+  lmstudio: LMSTUDIO_MODEL_OPTIONS,
+  openai: appConfig.OPENAI_MODEL_OPTIONS,
+  grok: appConfig.GROK_MODEL_OPTIONS,
+  anthropic: appConfig.ANTHROPIC_MODEL_OPTIONS,
+  openrouter: appConfig.OPENROUTER_MODEL_OPTIONS,
+  commandcode: appConfig.COMMANDCODE_MODEL_OPTIONS
 };
 
 function fileExists(filePath) {
@@ -110,17 +115,30 @@ function error(res, status, message) {
   json(res, status, { error: message });
 }
 
-function safeEqual(a, b) {
-  const left = Buffer.from(String(a || ''));
-  const right = Buffer.from(String(b || ''));
-  if (left.length !== right.length) return false;
-  return crypto.timingSafeEqual(left, right);
+function hostOf(value) {
+  try {
+    return new URL(value).host;
+  } catch {
+    return null;
+  }
 }
 
-function isAuthenticated(req) {
-  const header = req.headers.authorization || '';
-  const match = header.match(/^Bearer\s+(.+)$/i);
-  return match ? safeEqual(match[1], ADMIN_UI_TOKEN) : false;
+/**
+ * Cross-site request guard for state-changing API calls: JSON body only (a plain HTML form
+ * cannot send it) and, when the browser sends Origin, it must be this site.
+ */
+function isSameOriginWrite(req, opts = {}) {
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  const type = String(req.headers['content-type'] || '');
+  if (!type.startsWith('application/json')) return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  const allowed = [
+    req.headers.host,
+    req.headers['x-forwarded-host'],
+    ...(opts.allowedHosts ? opts.allowedHosts() : [])
+  ].filter(Boolean);
+  return allowed.includes(hostOf(origin));
 }
 
 function readJson(req) {
@@ -206,6 +224,8 @@ function normalizeProviderValue(provider, { allowEmpty = false } = {}) {
   if (!PROVIDER_NAMES.includes(normalized)) {
     throw new Error(`Provider must be one of: ${PROVIDER_NAMES.join(', ')}`);
   }
+  const verdict = evaluateProvider(normalized);
+  if (!verdict.allowed) throw new Error(`Blocked by privacy setting — ${verdict.reason}`);
   return normalized;
 }
 
@@ -619,13 +639,63 @@ function serveStatic(res, pathname) {
   fs.createReadStream(filePath).pipe(res);
 }
 
-async function handleApi(req, res, url) {
-  if (url.pathname === '/api/login' && req.method === 'POST') {
-    const body = await readJson(req);
-    if (!safeEqual(body.token, ADMIN_UI_TOKEN)) return error(res, 401, 'Invalid token');
+/** Web chat: history, send, and a server-sent event stream of replies. */
+function handleChatApi(req, res, url) {
+  const web = require('../channels/web');
+  if (url.pathname === '/api/chat/history' && req.method === 'GET') {
+    const rows = getMessageHistory(web.WEB_HISTORY_KEY, { includeTools: false }).slice(-100);
+    const messages = rows
+      .filter((r) => r.role === 'user' || r.role === 'bot')
+      .map((r) => ({ from: r.role === 'bot' ? 'bot' : 'owner', text: r.text, at: r.timestamp }));
+    const last = web.webEventsSince(0).pop();
+    return json(res, 200, { messages, cursor: last ? last.id : 0 });
+  }
+  if (url.pathname === '/api/chat/send' && req.method === 'POST') {
+    return readJson(req).then((body) => json(res, 200, web.receiveWebMessage(body.text)));
+  }
+  if (url.pathname === '/api/chat/events' && req.method === 'GET') {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-accel-buffering': 'no'
+    });
+    const send = (event) => res.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
+    const since = Number(req.headers['last-event-id'] || url.searchParams.get('since') || 0);
+    for (const event of web.webEventsSince(since)) send(event);
+    const off = web.onWebEvent(send);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.on('close', () => {
+      off();
+      clearInterval(ping);
+    });
+    return undefined;
+  }
+  return error(res, 404, 'Not found');
+}
+
+async function handleApi(req, res, url, opts) {
+  if (!adminAuth.isAuthenticated(req)) return error(res, 401, 'Unauthorized');
+  if (!isSameOriginWrite(req, opts)) return error(res, 403, 'Cross-site request refused');
+  if (url.pathname === '/api/logout' && req.method === 'POST') {
+    adminAuth.revoke(req);
+    res.setHeader('set-cookie', clearCookie({ secure: opts.isSecure(req) }));
     return json(res, 200, { ok: true });
   }
-  if (!isAuthenticated(req)) return error(res, 401, 'Unauthorized');
+  if (url.pathname.startsWith('/api/chat')) return handleChatApi(req, res, url);
+  if (url.pathname === '/api/telegram/pair' && req.method === 'POST') {
+    return json(res, 200, require('../channels/telegram').createTelegramPairing());
+  }
+  if (url.pathname === '/api/circuits/reset' && req.method === 'POST') {
+    require('../services/breakers').resetServiceBreakers();
+    require('../providers/router').resetProviderBreakers();
+    return json(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/settings' && req.method === 'GET') {
+    return json(res, 200, readSettings());
+  }
+  if (url.pathname === '/api/settings' && req.method === 'POST') {
+    return json(res, 200, updateSettings(await readJson(req)));
+  }
   if (url.pathname === '/api/state' && req.method === 'GET') {
     return json(res, 200, buildState());
   }
@@ -777,8 +847,12 @@ async function handleApi(req, res, url) {
     const uptimeStr = `${days}d ${hours}h ${mins}m`;
     const memMb = (mem.heapUsed / 1024 / 1024).toFixed(1);
     const memTotalMb = (mem.heapTotal / 1024 / 1024).toFixed(1);
-    const waStatus = 'Connected'; // simplified; could import socket state
+    const channels = require('../channels/router').listChannels();
+    const waStatus = channels.includes('whatsapp') ? 'Connected' : 'Not connected';
     return json(res, 200, {
+      channels,
+      services: require('../services/breakers').serviceBreakerStatus(),
+      providers: require('../providers/router').providerBreakerStatus(),
       ok: true,
       uptime: uptimeStr,
       uptimeSeconds: uptime,
@@ -794,16 +868,72 @@ async function handleApi(req, res, url) {
   return error(res, 404, 'Not found');
 }
 
-function createAdminWebUiServer() {
+const PAGE_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "form-action 'self'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'"
+].join('; ');
+
+function messagePage(res, status, title, text) {
+  res.writeHead(status, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'"
+  });
+  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:480px;margin:40px auto;padding:0 20px">
+<h2>${title}</h2><p>${text}</p></body>`);
+}
+
+/** GET /login/<token>: swap the one-time link for a session cookie, then drop the token from the URL. */
+function handleLogin(req, res, token, opts) {
+  const ip = clientIp(req);
+  const result = adminAuth.redeemLoginToken(token, ip);
+  if (!result.ok) {
+    logger.warn(`[ADMIN_UI] Rejected login link from ${ip} (${result.status})`);
+    const text =
+      result.status === 429
+        ? 'Too many failed attempts. Wait 15 minutes, then ask the bot for a new link.'
+        : 'This login link is used or expired. Send <b>!bot panel</b> (WhatsApp) or <b>/panel</b> (Telegram) to the bot, or run <b>npm run panel</b> on its computer, for a new one.';
+    return messagePage(res, result.status, 'Link not valid', text);
+  }
+  logger.info(`[ADMIN_UI] Owner signed in from ${ip}`);
+  res.writeHead(302, {
+    location: '/',
+    'set-cookie': sessionCookie(result.sid, {
+      secure: opts.isSecure(req),
+      maxAgeSeconds: result.maxAgeSeconds
+    }),
+    'cache-control': 'no-store'
+  });
+  return res.end();
+}
+
+/**
+ * opts.isSecure(req): true when the request came over HTTPS (Cloudflare / Tailscale).
+ * opts.allowedHosts(): hosts of the public URLs (tunnel, tailnet, LAN), accepted as Origin.
+ */
+function createAdminWebUiServer(opts = {}) {
+  const options = { isSecure: () => false, allowedHosts: () => [], ...opts };
   return http.createServer(async (req, res) => {
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('x-frame-options', 'DENY');
-    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    res.setHeader('content-security-policy', PAGE_CSP);
+    res.setHeader('x-robots-tag', 'noindex, nofollow');
+    if (options.isSecure(req)) res.setHeader('strict-transport-security', 'max-age=86400');
+    const url = new URL(req.url, 'http://admin.local');
     try {
       if (url.pathname === '/health') return json(res, 200, { ok: true });
+      const login = url.pathname.match(/^\/login\/([^/]+)$/);
+      if (login && req.method === 'GET') return handleLogin(req, res, login[1], options);
       if (url.pathname.startsWith('/api/')) {
-        return await handleApi(req, res, url);
+        return await handleApi(req, res, url, options);
       }
       if (req.method !== 'GET') return error(res, 405, 'Method not allowed');
       return serveStatic(res, url.pathname);
@@ -814,22 +944,14 @@ function createAdminWebUiServer() {
   });
 }
 
+/** The panel starts on demand (!bot panel); at boot only stale config is reported. */
 function startAdminWebUi() {
-  if (!ADMIN_UI_ENABLED) return null;
-  if (!ADMIN_UI_TOKEN) {
+  if (process.env.ADMIN_UI_TOKEN) {
     logger.warn(
-      '[ADMIN_UI] ADMIN_UI_ENABLED is set but ADMIN_UI_TOKEN is missing; admin UI disabled.'
+      '[ADMIN_UI] ADMIN_UI_TOKEN is no longer used and can be removed from .env. Use !bot panel, /panel (Telegram) or npm run panel for a one-time login link.'
     );
-    return null;
   }
-  const server = createAdminWebUiServer();
-  server.listen(ADMIN_UI_PORT, ADMIN_UI_HOST, () => {
-    logger.info(`[ADMIN_UI] Listening on http://${ADMIN_UI_HOST}:${ADMIN_UI_PORT}`);
-  });
-  server.on('error', (err) => {
-    logger.error(`[ADMIN_UI] Failed to start: ${err.message}`);
-  });
-  return server;
+  return null;
 }
 
 module.exports = {

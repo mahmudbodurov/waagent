@@ -1,0 +1,33 @@
+# Free, self-hosted RSSHub for following X accounts without the paid X API.
+#   cp rsshub/.env.example rsshub/.env
+#   docker compose -f rsshub/docker-compose.yml up -d
+# then set RSSHUB_URL=http://127.0.0.1:1200 in the bot's .env.
+# Docs: https://docs.rsshub.app/deploy/
+
+name: rsshub
+
+services:
+  rsshub:
+    container_name: rsshub
+    image: diygod/rsshub:latest
+    restart: always
+    ports:
+      # Bound to localhost only: the bot is the only client.
+      - 127.0.0.1:${RSSHUB_PORT:-1200}:1200
+    env_file: ./.env
+    environment:
+      NODE_ENV: production
+      CACHE_TYPE: redis
+      REDIS_URL: redis://redis:6379/
+    depends_on:
+      - redis
+
+  redis:
+    container_name: rsshub-redis
+    image: docker.io/valkey/valkey:9-alpine
+    restart: always
+    volumes:
+      - redis-data:/data
+
+volumes:
+  redis-data:

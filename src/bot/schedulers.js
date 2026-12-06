@@ -24,6 +24,7 @@ const {
   summarizeObservation
 } = require('../services/watchers');
 const { listGroupConfigs } = require('../group-config');
+const { runDueFeedChecks } = require('../feeds');
 const { fetchAllNews } = require('../services/news');
 const { reminders } = require('./formatters');
 const persistentState = require('../persistent-state');
@@ -39,6 +40,7 @@ const { logger } = require('../logger');
 let schedulersStarted = false;
 let watchersChecking = false;
 let selfDevChecking = false;
+let feedsChecking = false;
 let schedulerSock = null;
 
 // Per-chat serialization for scheduled task jobs. Multiple jobs for the same
@@ -190,6 +192,7 @@ async function executeScheduledTaskJob(job, targetJid, globalSock) {
 
 function startSchedulers(sock) {
   if (sock) schedulerSock = sock;
+  require('./active-socket').setActiveSocket(sock);
   if (schedulersStarted) return;
   schedulersStarted = true;
 
@@ -284,6 +287,30 @@ function startSchedulers(sock) {
       .catch((err) => logger.error(`[WATCHER] Scheduler failed: ${err.message}`))
       .finally(() => {
         watchersChecking = false;
+      });
+  }, 60000);
+
+  // Feed polling: refresh due sources, push new posts for sources with alerts on.
+  setInterval(() => {
+    const globalSock = schedulerSock;
+    if (!globalSock || feedsChecking) return;
+    feedsChecking = true;
+    (async () => {
+      const notifications = await runDueFeedChecks(Date.now());
+      for (const notification of notifications) {
+        const targetJid = resolveScheduledChatJid(notification.chatKey);
+        if (!targetJid) continue;
+        const sentMessage = await globalSock.sendMessage(targetJid, { text: notification.text });
+        addBotMessage(
+          notification.chatKey,
+          notification.text,
+          historyMetadataForSentMessage(sentMessage)
+        );
+      }
+    })()
+      .catch((err) => logger.error(`[FEEDS] Scheduler failed: ${err.message}`))
+      .finally(() => {
+        feedsChecking = false;
       });
   }, 60000);
 

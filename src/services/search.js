@@ -2,7 +2,9 @@ const http = require('http');
 const https = require('https');
 const sharp = require('sharp');
 const { logger } = require('../logger');
-const { SERPER_API_KEY, SEARXNG_URL, BRAVE_API_KEY } = require('../config');
+const { SEARXNG_URL } = require('../config');
+const config = require('../config');
+const { serviceBreaker } = require('./breakers'); // keys are read live (the panel can change them)
 const { downloadFile } = require('../media');
 const { MAX_CONTENT_CHARS } = require('./research-constants');
 
@@ -121,6 +123,8 @@ function parseDuckDuckGoHtml(html, count) {
 }
 
 async function duckDuckGoSearch(query, count) {
+  const ddg = serviceBreaker('duckduckgo');
+  if (!ddg.allow()) return null;
   try {
     const parsedUrl = new URL('https://html.duckduckgo.com/html/');
     parsedUrl.searchParams.set('q', query);
@@ -148,15 +152,18 @@ async function duckDuckGoSearch(query, count) {
     );
     const data = await readResponseBody(res);
     if (res.statusCode === 200) {
+      ddg.success();
       const results = parseDuckDuckGoHtml(data, count);
       if (results.length > 0) return { answer: '', results };
       logger.warn(`[SEARCH] DuckDuckGo returned no usable results for "${query}"`);
     } else {
+      ddg.failure(res.statusCode);
       logger.warn(
         `[SEARCH] DuckDuckGo status ${res.statusCode} for "${query}": ${truncateForLog(data)}`
       );
     }
   } catch (err) {
+    ddg.failure(err);
     logger.error(`[SEARCH] DuckDuckGo error for "${query}": ${errorMessage(err)}`);
   }
   return null;
@@ -168,7 +175,8 @@ async function webSearch(query, options = {}) {
   const gl = useLocale ? options.gl || 'az' : undefined;
   const hl = useLocale ? options.hl || 'az' : undefined;
 
-  if (SERPER_API_KEY) {
+  const serper = serviceBreaker('serper');
+  if (config.SERPER_API_KEY && serper.allow()) {
     try {
       const bodyParams = { q: query, num: count };
       if (gl !== undefined) bodyParams.gl = gl;
@@ -180,7 +188,7 @@ async function webSearch(query, options = {}) {
           {
             method: 'POST',
             headers: {
-              'X-API-KEY': SERPER_API_KEY,
+              'X-API-KEY': config.SERPER_API_KEY,
               'Content-Type': 'application/json',
               'Content-Length': Buffer.byteLength(body)
             }
@@ -193,6 +201,7 @@ async function webSearch(query, options = {}) {
       });
       const data = await readResponseBody(res);
       if (res.statusCode === 200) {
+        serper.success();
         const json = JSON.parse(data);
         const results = (json.organic || []).slice(0, count).map((r) => ({
           title: r.title || '',
@@ -203,11 +212,13 @@ async function webSearch(query, options = {}) {
         if (results.length > 0 || answer) return { answer, results };
         logger.warn(`[SEARCH] Serper returned no usable results for "${query}"`);
       } else {
+        serper.failure(res.statusCode);
         logger.warn(
           `[SEARCH] Serper status ${res.statusCode} for "${query}": ${truncateForLog(data)}`
         );
       }
     } catch (err) {
+      serper.failure(err);
       logger.error(`[SEARCH] Serper error for "${query}": ${errorMessage(err)}`);
     }
   }
@@ -217,7 +228,8 @@ async function webSearch(query, options = {}) {
 
   // Serper is intentionally the first provider. SearXNG is only a fallback
   // when Serper and DuckDuckGo are not configured, fail, or return no usable results.
-  if (SEARXNG_URL) {
+  const searxng = serviceBreaker('searxng');
+  if (SEARXNG_URL && searxng.allow()) {
     try {
       const url = `${SEARXNG_URL}/search?q=${encodeURIComponent(query)}&format=json&categories=general&language=az`;
       const client = url.startsWith('https://') ? https : http;
@@ -226,6 +238,7 @@ async function webSearch(query, options = {}) {
       });
       const data = await readResponseBody(res);
       if (res.statusCode === 200) {
+        searxng.success();
         const json = JSON.parse(data);
         const results = (json.results || []).slice(0, count).map((r) => ({
           title: r.title || '',
@@ -236,16 +249,19 @@ async function webSearch(query, options = {}) {
         if (results.length > 0 || answer) return { answer, results };
         logger.warn(`[SEARCH] SearXNG returned no usable results for "${query}"`);
       } else {
+        searxng.failure(res.statusCode);
         logger.warn(
           `[SEARCH] SearXNG status ${res.statusCode} for "${query}": ${truncateForLog(data)}`
         );
       }
     } catch (err) {
+      searxng.failure(err);
       logger.error(`[SEARCH] SearXNG error for "${query}": ${errorMessage(err)}`);
     }
   }
 
-  if (BRAVE_API_KEY) {
+  const brave = serviceBreaker('brave');
+  if (config.BRAVE_API_KEY && brave.allow()) {
     try {
       const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${count}`;
       const res = await new Promise((resolve, reject) => {
@@ -254,7 +270,7 @@ async function webSearch(query, options = {}) {
             url,
             {
               headers: {
-                'X-Subscription-Token': BRAVE_API_KEY,
+                'X-Subscription-Token': config.BRAVE_API_KEY,
                 Accept: 'application/json'
               }
             },
@@ -262,7 +278,9 @@ async function webSearch(query, options = {}) {
           )
           .on('error', reject);
       });
+      if (res.statusCode !== 200) brave.failure(res.statusCode);
       if (res.statusCode === 200) {
+        brave.success();
         let data = '';
         for await (const chunk of res) data += chunk;
         const json = JSON.parse(data);
@@ -274,10 +292,13 @@ async function webSearch(query, options = {}) {
         if (results.length > 0) return { answer: '', results };
       }
     } catch (err) {
+      brave.failure(err);
       logger.error(`[SEARCH] Brave error: ${err.message}`);
     }
   }
 
+  const bing = serviceBreaker('bing');
+  if (!bing.allow()) return null;
   try {
     const url = `https://www.bing.com/search?q=${encodeURIComponent(query)}&count=${count}`;
     const res = await new Promise((resolve, reject) => {
@@ -297,7 +318,9 @@ async function webSearch(query, options = {}) {
         )
         .on('error', reject);
     });
+    if (res.statusCode !== 200) bing.failure(res.statusCode);
     if (res.statusCode === 200) {
+      bing.success();
       let data = '';
       for await (const chunk of res) data += chunk;
       const blocks = data.match(/<li class="b_algo"[^>]*>([\s\S]*?)<\/li>/gi) || [];
@@ -323,6 +346,7 @@ async function webSearch(query, options = {}) {
       if (results.length > 0) return { answer: '', results };
     }
   } catch (err) {
+    bing.failure(err);
     logger.error(`[SEARCH] Bing error: ${err.message}`);
   }
 
@@ -331,8 +355,11 @@ async function webSearch(query, options = {}) {
 
 async function searchImages(query) {
   const imageUrls = [];
+  const serper = serviceBreaker('serper');
+  const searxng = serviceBreaker('searxng');
+  const brave = serviceBreaker('brave');
 
-  if (SERPER_API_KEY) {
+  if (config.SERPER_API_KEY && serper.allow()) {
     try {
       const body = JSON.stringify({ q: query, num: 5 });
       const res = await new Promise((resolve, reject) => {
@@ -341,7 +368,7 @@ async function searchImages(query) {
           {
             method: 'POST',
             headers: {
-              'X-API-KEY': SERPER_API_KEY,
+              'X-API-KEY': config.SERPER_API_KEY,
               'Content-Type': 'application/json',
               'Content-Length': Buffer.byteLength(body)
             }
@@ -352,7 +379,9 @@ async function searchImages(query) {
         req.write(body);
         req.end();
       });
+      if (res.statusCode !== 200) serper.failure(res.statusCode);
       if (res.statusCode === 200) {
+        serper.success();
         let data = '';
         for await (const chunk of res) data += chunk;
         const json = JSON.parse(data);
@@ -362,11 +391,12 @@ async function searchImages(query) {
         }
       }
     } catch (err) {
+      serper.failure(err);
       logger.error(`[IMG-SEARCH] Serper error: ${err.message}`);
     }
   }
 
-  if (imageUrls.length === 0 && SEARXNG_URL) {
+  if (imageUrls.length === 0 && SEARXNG_URL && searxng.allow()) {
     try {
       const url = `${SEARXNG_URL}/search?q=${encodeURIComponent(query)}&format=json&categories=images&language=az`;
       const client = url.startsWith('https://') ? https : http;
@@ -375,6 +405,7 @@ async function searchImages(query) {
       });
       const data = await readResponseBody(res);
       if (res.statusCode === 200) {
+        searxng.success();
         const json = JSON.parse(data);
         const results = json.results || [];
         for (const r of results.slice(0, 5)) {
@@ -382,16 +413,18 @@ async function searchImages(query) {
           else if (r.thumbnail) imageUrls.push(r.thumbnail);
         }
       } else {
+        searxng.failure(res.statusCode);
         logger.warn(
           `[IMG-SEARCH] SearXNG status ${res.statusCode} for "${query}": ${truncateForLog(data)}`
         );
       }
     } catch (err) {
+      searxng.failure(err);
       logger.error(`[IMG-SEARCH] SearXNG error for "${query}": ${errorMessage(err)}`);
     }
   }
 
-  if (imageUrls.length === 0 && BRAVE_API_KEY) {
+  if (imageUrls.length === 0 && config.BRAVE_API_KEY && brave.allow()) {
     try {
       const url = `https://api.search.brave.com/res/v1/images/search?q=${encodeURIComponent(query)}&count=5`;
       const res = await new Promise((resolve, reject) => {
@@ -400,7 +433,7 @@ async function searchImages(query) {
             url,
             {
               headers: {
-                'X-Subscription-Token': BRAVE_API_KEY,
+                'X-Subscription-Token': config.BRAVE_API_KEY,
                 Accept: 'application/json'
               }
             },
@@ -408,7 +441,9 @@ async function searchImages(query) {
           )
           .on('error', reject);
       });
+      if (res.statusCode !== 200) brave.failure(res.statusCode);
       if (res.statusCode === 200) {
+        brave.success();
         let data = '';
         for await (const chunk of res) data += chunk;
         const json = JSON.parse(data);
@@ -419,6 +454,7 @@ async function searchImages(query) {
         }
       }
     } catch (err) {
+      brave.failure(err);
       logger.error(`[IMG-SEARCH] Brave error: ${err.message}`);
     }
   }

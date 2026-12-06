@@ -274,6 +274,19 @@ const {
     assert.ok(Number.isFinite(twoDaysAgoResult.params.before_timestamp));
 
     const groupJid = '120363408783826030@g.us';
+    const previousSession = createChatSessionBoundary(groupJid, {
+      startedAt: Date.now() - 1000,
+      createdBy: OWNER_NUMBER
+    });
+    saveAgentMemory(groupJid, 'Temporary flight request context.', {
+      category: 'project',
+      createdBy: OWNER_NUMBER
+    });
+    saveAgentMemory('global', 'Global memory survives a chat clear.', {
+      category: 'rule',
+      createdBy: OWNER_NUMBER
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
     const sentMessages = [];
     const handledClear = await maybeHandleAgentCommand(
       {
@@ -290,7 +303,14 @@ const {
     );
     assert.strictEqual(handledClear, true);
     assert.match(sentMessages[0].payload.text, /New session checkpoint #\d+ started/);
-    assert.ok(listChatSessions(groupJid).some((row) => row.active));
+    assert.deepStrictEqual(searchAgentMemories(groupJid, 'flight', { limit: 5 }), []);
+    assert.strictEqual(searchAgentMemories(groupJid, 'survives', { limit: 5 }).length, 1);
+    assert.doesNotMatch(buildAgentContextBlock(groupJid, 'salam'), /flight/);
+    const newSession = listChatSessions(groupJid).find((row) => row.active);
+    assert.ok(newSession);
+    assert.strictEqual(setActiveChatSession(groupJid, previousSession.id).id, previousSession.id);
+    assert.strictEqual(searchAgentMemories(groupJid, 'flight', { limit: 5 }).length, 1);
+    assert.strictEqual(setActiveChatSession(groupJid, newSession.id).id, newSession.id);
 
     sentMessages.length = 0;
     const handledInstruction = await maybeHandleAgentCommand(

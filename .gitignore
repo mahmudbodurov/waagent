@@ -29,4 +29,8 @@ REASONIX-PLAN.md
 qurban-arastirmasi.md
 zoho_mcp_guide.md
 searxng/.env
+rsshub/.env
 mcp-registry.json
+
+# local admin control socket (npm run panel)
+.wpbot-admin.sock

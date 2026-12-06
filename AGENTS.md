@@ -14,10 +14,15 @@ npm run doctor -- --json  # machine-readable report
 npm start                 # the user must scan the QR code in the terminal
 ```
 
-- Providers: `ollama`, `gemini`, `gemini_cli`, `deepseek`, `codex`, `opencode`, `lmstudio`. `gemini_cli`, `codex` and `lmstudio` need no API key but need the local CLI/app.
-- Optional keys (`SERPER_API_KEY`, `BRAVE_API_KEY`, `NEWS_API_KEY`, `GIPHY_API_KEY`, `ACCUWEATHER_API_KEY`, …) can be added later with `--set KEY=VALUE`; features without keys are simply disabled.
+- Providers: `ollama`, `gemini`, `gemini_cli`, `deepseek`, `codex`, `opencode`, `lmstudio`, `openai`, `grok`, `anthropic`, `openrouter`, `commandcode`. `gemini_cli`, `codex`, `commandcode` and `lmstudio` need no API key but need the local CLI/app.
+- `LLM_PRIVACY` (default `no_training`) blocks providers that may train on chat data (DeepSeek, free Gemini, OpenCode free models, Codex/Gemini CLI). Do not weaken it on the user's behalf; tell them about `!bot privacy` / `LLM_PRIVACY_ALLOW`.
+- Optional keys (`SERPER_API_KEY`, `BRAVE_API_KEY`, `NEWS_API_KEY`, `GIPHY_API_KEY`, `ACCUWEATHER_API_KEY`, `RSSHUB_URL`, `X_BEARER_TOKEN`, `FEED_IMAP_*`, …) can be added later with `--set KEY=VALUE`; features without keys are simply disabled.
 - Optional self-hosted search: see "Quick Start" in `README.md` (SearXNG via Docker).
 - Pairing the WhatsApp account (QR scan) must be done by the human. Never try to automate it.
+- Channels: `BOT_CHANNELS` (`whatsapp`, `telegram`, `web`; web always on). A web-only bot needs no `OWNER_NUMBER`: `npm run setup -- --provider=… --set BOT_CHANNELS=web`. Web and Telegram sockets mimic the Baileys `sendMessage` shape; route by JID through `routerSock`, never call a channel directly.
+- Telegram: the user creates the bot with @BotFather and pairs it with the one-time link (`!bot telegram` / Settings). Never set `TELEGRAM_OWNER_ID` by guessing.
+- The admin panel has no static token: the owner gets a one-time login link with `!bot panel`. Do not add password or token logins back. `npm run panel` prints a link on the bot's computer. Tailscale (private) or a Cloudflare quick tunnel (public; runs in Docker if `cloudflared` is not installed) makes it reachable from a phone — suggest them, never download binaries on the user's behalf.
+- Mailbox credentials for feeds are best entered by the user through `!feed setup email` (one-time link); never ask users to paste secrets into chat.
 
 ## Rules
 
@@ -47,9 +52,16 @@ src/tools/definitions.js  LLM tool schemas  → add new tools here
 src/tools/executor*       tool implementations (built-in + MCP)
 src/tools/calling.js      multi-step tool-calling loop
 src/providers/*           LLM provider adapters and router (fallback, retries)
+src/providers/privacy.js  privacy gate (LLM_PRIVACY): which providers may receive chat data
 src/services/*            search, news, weather, browser reading, deep research
 src/history.js            SQLite storage (history, memory, playbooks, jobs, usage)
 src/mcp/*                 MCP server registry/client
+src/channels/*            channels: router.js (JID suffix → socket), web.js (panel chat), telegram.js (Bot API polling)
+src/admin-ui/*            panel + web chat: auth.js (one-time links, sessions, rate limit), access.js (tailscale/cloudflare/LAN),
+                          tailscale.js, control-socket.js (`npm run panel`), settings.js
+src/setup/*               first-run setup page (when OWNER_NUMBER is missing), provider key catalog
+src/feeds/*               X / email (LinkedIn, Facebook) / RSS feeds, one-time setup links — see docs/feeds.md
+src/security/secret-guard.js  drops chat messages that contain secrets before history/LLM
 scripts/setup.js          setup / doctor
 tests/*                   one file per area; add new files to the "test" script in package.json
 ```

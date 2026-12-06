@@ -27,7 +27,12 @@ const PROVIDERS = {
   deepseek: ['DEEPSEEK_API_KEY'],
   codex: [],
   opencode: ['OPENCODE_API_KEY'],
-  lmstudio: []
+  lmstudio: [],
+  openai: ['OPENAI_API_KEY'],
+  grok: ['XAI_API_KEY'],
+  anthropic: ['ANTHROPIC_API_KEY'],
+  openrouter: ['OPENROUTER_API_KEY'],
+  commandcode: []
 };
 
 const OPTIONAL_KEYS = {
@@ -37,8 +42,37 @@ const OPTIONAL_KEYS = {
   NEWS_API_KEY: 'news',
   GIPHY_API_KEY: 'GIFs / stickers',
   ACCUWEATHER_API_KEY: 'weather (AccuWeather)',
-  ADMIN_UI_TOKEN: 'admin web UI'
+  RSSHUB_URL: 'feeds: follow X accounts for free (self-hosted RSSHub)',
+  X_BEARER_TOKEN: 'feeds: follow X accounts (paid X API)',
+  FEED_IMAP_HOST: 'feeds: LinkedIn/Facebook via notification emails',
+  OPENAI_API_KEY: 'LLM fallback: OpenAI',
+  ANTHROPIC_API_KEY: 'LLM fallback: Anthropic Claude',
+  XAI_API_KEY: 'LLM fallback: xAI Grok',
+  OPENROUTER_API_KEY: 'LLM fallback: OpenRouter (no-training / ZDR routing)',
+  TELEGRAM_BOT_TOKEN: 'Telegram channel (@BotFather), pair with !bot telegram',
+  IOS_WDA_URL: 'iPhone control through WebDriverAgent (docs/ios.md)'
 };
+
+/** Which providers the privacy setting (LLM_PRIVACY) lets the bot use. */
+function privacyCheck(env, provider) {
+  for (const [key, value] of Object.entries(env)) {
+    if (process.env[key] === undefined) process.env[key] = value;
+  }
+  let privacy;
+  try {
+    privacy = require('../src/providers/privacy');
+  } catch {
+    return null; // setup.js copied without the bot sources
+  }
+  const level = privacy.privacyLevel();
+  const verdict = privacy.evaluateProvider(provider);
+  return {
+    ok: verdict.allowed,
+    message: verdict.allowed
+      ? `LLM_PRIVACY=${level}: ${provider} allowed (${verdict.policy.note})`
+      : `LLM_PRIVACY=${level} blocks ${provider} — ${verdict.policy.note}. The bot falls back to allowed providers; change with LLM_PRIVACY / LLM_PRIVACY_ALLOW or !bot privacy`
+  };
+}
 
 function parseArgs(argv) {
   const args = { check: false, json: false, set: {} };
@@ -84,6 +118,13 @@ function normalizeOwner(raw) {
   return null;
 }
 
+function commandOnPath(name) {
+  if (path.isAbsolute(name)) return fs.existsSync(name);
+  return String(process.env.PATH || '')
+    .split(path.delimiter)
+    .some((dir) => fs.existsSync(path.join(dir, name)));
+}
+
 function buildReport(env) {
   const checks = [];
   const add = (id, ok, required, message) => checks.push({ id, ok, required, message });
@@ -106,13 +147,21 @@ function buildReport(env) {
   add('env_file', fs.existsSync(ENV_PATH), true, '.env exists');
 
   const owner = env.OWNER_NUMBER || '';
+  const channels = String(env.BOT_CHANNELS || '')
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  // WhatsApp needs the owner's number; web-only or Telegram-only bots do not.
+  const needsOwner = channels.length ? channels.includes('whatsapp') : !env.TELEGRAM_BOT_TOKEN;
   add(
     'owner_number',
-    !!normalizeOwner(owner),
+    needsOwner ? !!normalizeOwner(owner) : true,
     true,
     owner
       ? 'OWNER_NUMBER is set and valid'
-      : 'OWNER_NUMBER missing — run `npm run setup -- --owner=<your phone number>`'
+      : needsOwner
+        ? 'OWNER_NUMBER missing — run `npm run setup -- --owner=<your phone number>` (or --set BOT_CHANNELS=web for a web-only bot)'
+        : `No WhatsApp (BOT_CHANNELS=${channels.join(',') || 'telegram,web'})`
   );
 
   const provider = (env.LLM_PROVIDER || '').toLowerCase();
@@ -137,9 +186,27 @@ function buildReport(env) {
     );
   }
 
+  if (providerKnown) {
+    const privacy = privacyCheck(env, provider);
+    if (privacy) add('llm_privacy', privacy.ok, false, privacy.message);
+  }
+
   for (const [key, label] of Object.entries(OPTIONAL_KEYS)) {
     add(`optional:${key}`, !!env[key], false, `${key} — ${label}`);
   }
+
+  add(
+    'cloudflared',
+    commandOnPath(env.CLOUDFLARED_BIN || 'cloudflared') || commandOnPath('docker'),
+    false,
+    'cloudflared or Docker — public HTTPS link to the panel (Docker runs cloudflared in a throwaway container)'
+  );
+  add(
+    'tailscale',
+    commandOnPath(env.TAILSCALE_BIN || 'tailscale'),
+    false,
+    'tailscale — private panel link for your own devices (ADMIN_UI_ACCESS=tailscale)'
+  );
 
   add(
     'mcp_registry',

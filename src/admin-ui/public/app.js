@@ -1,7 +1,8 @@
+/* global renderChat */ // defined in chat.js
 const state = {
-  token: sessionStorage.getItem('wpbot_admin_token') || '',
   data: null,
-  view: 'groups',
+  settings: null,
+  view: 'chat',
   currentGroupId: null,
   groupDetail: null,
   currentDmId: null,
@@ -11,9 +12,9 @@ const state = {
 const els = {
   loginPanel: document.getElementById('loginPanel'),
   contentPanel: document.getElementById('contentPanel'),
-  loginForm: document.getElementById('loginForm'),
   loginStatus: document.getElementById('loginStatus'),
-  tokenInput: document.getElementById('tokenInput'),
+  logoutButton: document.getElementById('logoutButton'),
+  settingsView: document.getElementById('settingsView'),
   connectionLabel: document.getElementById('connectionLabel'),
   refreshButton: document.getElementById('refreshButton'),
   saveStatus: document.getElementById('saveStatus'),
@@ -29,7 +30,12 @@ const els = {
   healthView: document.getElementById('healthView'),
   logsView: document.getElementById('logsView'),
   factsView: document.getElementById('factsView'),
-  navItems: [...document.querySelectorAll('.nav-item')]
+  navItems: [...document.querySelectorAll('.nav-item')],
+  tabs: [...document.querySelectorAll('.tab')],
+  tabbar: document.getElementById('tabbar'),
+  appShell: document.getElementById('appShell'),
+  scrim: document.getElementById('scrim'),
+  menuButton: document.getElementById('menuButton')
 };
 
 function escapeHtml(value) {
@@ -47,15 +53,20 @@ function setStatus(text, type = '') {
 }
 
 async function api(path, options = {}) {
+  // The session lives in an HttpOnly cookie set by the one-time login link.
   const response = await fetch(path, {
     ...options,
+    credentials: 'same-origin',
     headers: {
       'content-type': 'application/json',
-      authorization: `Bearer ${state.token}`,
       ...(options.headers || {})
     }
   });
   const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    state.data = null;
+    showApp(false);
+  }
   if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
   return data;
 }
@@ -63,7 +74,14 @@ async function api(path, options = {}) {
 function showApp(connected) {
   els.loginPanel.classList.toggle('hidden', connected);
   els.contentPanel.classList.toggle('hidden', !connected);
-  els.connectionLabel.textContent = connected ? 'Connected' : 'Locked';
+  document.querySelectorAll('.js-connection').forEach((el) => {
+    el.textContent = connected ? 'Connected' : 'Locked';
+  });
+  els.tabbar.classList.toggle('hidden', !connected);
+  els.menuButton.classList.toggle('hidden', !connected);
+  if (!connected) setMenu(false);
+  els.logoutButton.classList.toggle('hidden', !connected);
+  els.refreshButton.classList.toggle('hidden', !connected);
 }
 
 function providerOptions(selected, allowEmpty = false) {
@@ -1071,6 +1089,25 @@ function renderScheduled() {
     });
 }
 
+function circuitRows(data) {
+  const icon = { closed: '✅', 'half-open': '🟡', open: '⛔' };
+  const row = (kind, c) => {
+    const detail =
+      c.state === 'open'
+        ? `paused, retry in ${c.retryInSec}s${c.lastError ? ` — ${c.lastError}` : ''}`
+        : c.failures
+          ? `${c.failures} recent failure(s)${c.lastError ? ` — ${c.lastError}` : ''}`
+          : 'ok';
+    return `<tr><td>${icon[c.state] || '•'} ${escapeHtml(c.name)} <span class="meta-line">${kind}</span></td><td class="meta-line">${escapeHtml(detail)}</td></tr>`;
+  };
+  const rows = [
+    ...(data.services || []).map((c) => row('service', c)),
+    ...(data.providers || []).map((c) => row('AI', c))
+  ];
+  if (!rows.length) return '<p class="meta-line">No external service called yet.</p>';
+  return `<table class="data-table"><tbody>${rows.join('')}</tbody></table>`;
+}
+
 function renderHealth() {
   els.viewTitle.textContent = 'System Health';
   els.viewSummary.textContent = 'Bot status and system metrics';
@@ -1084,12 +1121,29 @@ function renderHealth() {
         <div class="metric"><span>Status</span><strong id="healthStatus">Checking...</strong></div>
         <div class="metric"><span>Uptime</span><strong id="healthUptime">—</strong></div>
         <div class="metric"><span>Memory</span><strong id="healthMemory">—</strong></div>
-        <div class="metric"><span>WhatsApp</span><strong id="healthWa">—</strong></div>
+        <div class="metric"><span>Channels</span><strong id="healthWa">—</strong></div>
         <div class="metric"><span>Node</span><strong id="healthNode">—</strong></div>
         <div class="metric"><span>Platform</span><strong id="healthPlatform">—</strong></div>
       </div>
     </div>
+    <div class="usage-section">
+      <div class="section-heading">
+        <h3>Circuit breakers</h3>
+        <p>A service that keeps failing is paused and skipped, then tried again. Open = paused.</p>
+      </div>
+      <div id="healthCircuits"><p class="meta-line">Loading…</p></div>
+      <button class="js-circuits-reset" type="button">Reset all</button>
+    </div>
   `;
+  els.healthView.querySelector('.js-circuits-reset').addEventListener('click', async () => {
+    try {
+      await api('/api/circuits/reset', { method: 'POST', body: '{}' });
+      setStatus('Circuits reset', 'ok');
+      renderHealth();
+    } catch (err) {
+      setStatus(err.message, 'error');
+    }
+  });
   api('/api/health')
     .then((data) => {
       if (state.view !== 'health') return;
@@ -1098,9 +1152,10 @@ function renderHealth() {
       if (data.ok) document.getElementById('healthStatus').style.color = 'var(--ok)';
       document.getElementById('healthUptime').textContent = data.uptime || 'Unknown';
       document.getElementById('healthMemory').textContent = data.memory || 'Unknown';
-      document.getElementById('healthWa').textContent = data.whatsapp || 'Unknown';
+      document.getElementById('healthWa').textContent = (data.channels || []).join(', ') || '—';
       document.getElementById('healthNode').textContent = data.nodeVersion || 'Unknown';
       document.getElementById('healthPlatform').textContent = data.platform || 'Unknown';
+      document.getElementById('healthCircuits').innerHTML = circuitRows(data);
     })
     .catch(() => {
       if (state.view !== 'health') return;
@@ -1219,11 +1274,27 @@ function renderFacts() {
     });
 }
 
+function setMenu(open) {
+  els.appShell.classList.toggle('menu-open', open);
+  els.scrim.classList.toggle('hidden', !open);
+}
+
 function render() {
   if (!state.data) return;
   showApp(true);
-  els.navItems.forEach((item) => item.classList.toggle('active', item.dataset.view === state.view));
+  setMenu(false);
+  els.appShell.classList.toggle('chat-mode', state.view === 'chat');
+  const navView = { groupDetail: 'groups', dmDetail: 'dms' }[state.view] || state.view;
+  els.navItems.forEach((item) => item.classList.toggle('active', item.dataset.view === navView));
+  const tabViews = els.tabs.map((t) => t.dataset.view);
+  els.tabs.forEach((tab) =>
+    tab.classList.toggle(
+      'active',
+      tab.dataset.view === navView || (tab.dataset.view === 'more' && !tabViews.includes(navView))
+    )
+  );
   for (const view of [
+    'chat',
     'groups',
     'groupDetail',
     'dms',
@@ -1233,7 +1304,8 @@ function render() {
     'scheduled',
     'health',
     'logs',
-    'facts'
+    'facts',
+    'settings'
   ]) {
     const id =
       view === 'groupDetail'
@@ -1244,6 +1316,7 @@ function render() {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('active-view', view === state.view);
   }
+  if (state.view === 'chat') renderChat();
   if (state.view === 'groups') renderGroups();
   if (state.view === 'groupDetail') renderGroupDetail();
   if (state.view === 'dms') renderDms();
@@ -1254,6 +1327,168 @@ function render() {
   if (state.view === 'health') renderHealth();
   if (state.view === 'logs') renderLogs();
   if (state.view === 'facts') renderFacts();
+  if (state.view === 'settings') renderSettings();
+}
+
+function optionList(items, selected) {
+  return items
+    .map(
+      (item) =>
+        `<option value="${escapeHtml(item.value)}" ${item.value === selected ? 'selected' : ''}>${escapeHtml(item.label)}</option>`
+    )
+    .join('');
+}
+
+function renderSettingsBody(s) {
+  const providers = s.providers.map((p) => ({
+    value: p.name,
+    label: `${p.label}${p.ready ? '' : ' (key missing)'}${p.privacyAllowed ? '' : ' (blocked by privacy)'}`
+  }));
+  const privacyRows = s.providers
+    .map(
+      (p) =>
+        `<tr><td>${p.privacyAllowed ? '✅' : '⛔'} ${escapeHtml(p.label)}</td><td class="meta-line">${escapeHtml(p.privacyNote)}</td></tr>`
+    )
+    .join('');
+  const keyRows = s.keys
+    .map(
+      (k) => `<tr>
+        <td>${escapeHtml(k.label)}<div class="meta-line"><code>${escapeHtml(k.key)}</code></div></td>
+        <td>${k.set ? '<span class="badge ok">Set</span>' : '<span class="badge">Not set</span>'}</td>
+        <td><input class="js-key-input" data-key="${escapeHtml(k.key)}" type="password" autocomplete="off" spellcheck="false" placeholder="${k.set ? 'Replace…' : 'Paste key'}" /></td>
+      </tr>`
+    )
+    .join('');
+  const checks = (name, options, selected, labels) =>
+    `<div class="check-list">${options
+      .map(
+        (o) =>
+          `<label><input type="checkbox" name="${name}" value="${escapeHtml(o)}" ${selected.includes(o) ? 'checked' : ''} ${o === 'web' && name === 'channels' ? 'checked disabled' : ''} /> ${escapeHtml(labels[o] || o)}</label>`
+      )
+      .join('')}</div>`;
+  const tg = s.channels.telegram;
+  const tgState = tg.connected
+    ? `<span class="badge ok">@${escapeHtml(tg.bot)}</span> ${tg.paired ? '<span class="badge ok">paired</span>' : '<span class="badge">not paired</span>'}`
+    : `<span class="badge">${tg.configured ? 'not connected' : 'no token'}</span>`;
+  const accessLabels = {
+    auto: 'Auto — Tailscale if signed in, else Cloudflare, else this computer',
+    tailscale: `Tailscale (private to your tailnet) ${s.access.tailscale ? '✅' : '— not signed in'}`,
+    funnel: 'Tailscale Funnel (public HTTPS)',
+    cloudflare: `Cloudflare quick tunnel (public HTTPS) ${s.access.cloudflare ? '✅' : '— start Docker or install cloudflared'}`,
+    lan: 'Same Wi-Fi (http)',
+    local: 'This computer only'
+  };
+  const channelLabels = {
+    web: 'Web chat (this panel, always on)',
+    whatsapp: `WhatsApp ${s.channels.whatsappOwner ? '' : '— set OWNER_NUMBER first'}`,
+    telegram: 'Telegram (needs a bot token below)'
+  };
+  return `
+    <form class="usage-section js-settings-form" data-part="channels">
+      <div class="section-heading"><h3>Channels</h3><p>Where the bot talks. All channels share one memory. Takes effect after a restart.</p></div>
+      ${checks('channels', s.channels.options, s.channels.enabled, channelLabels)}
+      <p>Telegram: ${tgState}</p>
+      ${tg.connected ? '<button class="small-button js-telegram-pair" type="button">Pair my Telegram account</button> <span class="meta-line js-telegram-pair-out"></span>' : ''}
+      <button type="submit">Save channels</button>
+    </form>
+    <form class="usage-section js-settings-form" data-part="provider">
+      <div class="section-heading"><h3>AI provider</h3><p>Default provider for chats without their own setting. Takes effect after a restart.</p></div>
+      <div class="field-row">
+        <select name="provider">${optionList(providers, s.provider)}</select>
+        <button type="submit">Save</button>
+      </div>
+    </form>
+    <form class="usage-section js-settings-form" data-part="privacy">
+      <div class="section-heading"><h3>Privacy</h3><p>Which AI providers may receive chat data. Applies immediately.</p></div>
+      <label>Level <select name="level">${optionList(
+        s.privacy.levels.map((l) => ({ value: l.value, label: `${l.value} — ${l.label}` })),
+        s.privacy.level
+      )}</select></label>
+      <label>Allow anyway (comma separated, e.g. deepseek)
+        <input name="allow" value="${escapeHtml(s.privacy.allow.join(','))}" autocomplete="off" /></label>
+      <label>Trust (provider:zdr or provider:no_training, e.g. openai:zdr)
+        <input name="trust" value="${escapeHtml(s.privacy.trust.join(','))}" autocomplete="off" /></label>
+      <button type="submit">Save privacy</button>
+      <table class="data-table"><tbody>${privacyRows}</tbody></table>
+    </form>
+    <form class="usage-section js-settings-form" data-part="keys">
+      <div class="section-heading"><h3>API keys</h3><p>Write-only: saved keys are never shown again. Leave a field empty to keep the current key. Works at once (the Telegram token needs a restart).</p></div>
+      <table class="data-table"><tbody>${keyRows}</tbody></table>
+      <button type="submit">Save keys</button>
+    </form>
+    <form class="usage-section js-settings-form" data-part="access">
+      <div class="section-heading"><h3>Panel access</h3><p>How login links reach your phone. Pick one or both of Tailscale and Cloudflare. Takes effect after a restart.</p></div>
+      ${checks('access', s.access.options, s.access.modes, accessLabels)}
+      <button type="submit">Save access</button>
+    </form>`;
+}
+
+function renderSettings() {
+  els.viewTitle.textContent = 'Settings';
+  els.viewSummary.textContent = 'Channels, provider, privacy, keys and panel access';
+  if (!state.settings) {
+    els.settingsView.innerHTML = '<div class="empty">Loading…</div>';
+    api('/api/settings')
+      .then((data) => {
+        state.settings = data;
+        if (state.view === 'settings') renderSettings();
+      })
+      .catch((err) => setStatus(err.message, 'error'));
+    return;
+  }
+  els.settingsView.innerHTML = renderSettingsBody(state.settings);
+}
+
+function settingsPatch(form) {
+  const part = form.dataset.part;
+  const value = (name) => form.elements[name]?.value ?? '';
+  if (part === 'provider') return { provider: value('provider') };
+  if (part === 'privacy') {
+    return { privacy: { level: value('level'), allow: value('allow'), trust: value('trust') } };
+  }
+  const checked = (name) =>
+    [...form.querySelectorAll(`input[name="${name}"]:checked`)].map((input) => input.value);
+  if (part === 'access') return { access: { modes: checked('access') } };
+  if (part === 'channels') return { channels: checked('channels') };
+  const keys = {};
+  form.querySelectorAll('.js-key-input').forEach((input) => {
+    if (input.value.trim()) keys[input.dataset.key] = input.value.trim();
+  });
+  return { keys };
+}
+
+function settingsNotice(text, kind = '') {
+  els.settingsView.querySelector('.js-settings-notice')?.remove();
+  const note = document.createElement('p');
+  note.className = `notice js-settings-notice ${kind}`;
+  note.textContent = text;
+  els.settingsView.prepend(note);
+  note.scrollIntoView({ block: 'nearest' });
+}
+
+async function saveSettings(form) {
+  setStatus('Saving', 'saving');
+  let result;
+  try {
+    result = await api('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify(settingsPatch(form))
+    });
+  } catch (err) {
+    // Shown in the page, not only the status pill: a lost session (bot restarted) must be obvious.
+    if (!els.contentPanel.classList.contains('hidden')) {
+      settingsNotice(
+        `Not saved: ${err.message}. Get a new login link if the bot restarted.`,
+        'error'
+      );
+    }
+    throw err;
+  }
+  state.settings = result.settings;
+  renderSettings();
+  if (!result.changed.length) settingsNotice('Nothing to save: the fields were empty.');
+  else if (result.restartRequired) settingsNotice('Saved. Restart the bot to apply it.');
+  else settingsNotice(`Saved: ${result.changed.join(', ')}. Works now, no restart needed.`, 'ok');
 }
 
 async function refresh() {
@@ -1418,31 +1653,24 @@ async function guardedSave(fn, target) {
   }
 }
 
-els.loginForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  state.token = els.tokenInput.value.trim();
-  try {
-    await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token: state.token })
-    }).then(async (response) => {
-      if (!response.ok) throw new Error((await response.json()).error || 'Login failed');
-    });
-    sessionStorage.setItem('wpbot_admin_token', state.token);
-    els.loginStatus.textContent = '';
-    await refresh();
-  } catch (err) {
-    els.loginStatus.textContent = err.message;
-    els.loginStatus.className = 'status-text error';
-    showApp(false);
-  }
+els.logoutButton.addEventListener('click', async () => {
+  await api('/api/logout', { method: 'POST', body: '{}' }).catch(() => {});
+  state.data = null;
+  state.settings = null;
+  els.loginStatus.textContent = 'Signed out.';
+  showApp(false);
 });
 
 els.refreshButton.addEventListener('click', () => guardedSave(refresh, null));
 
-els.navItems.forEach((item) => {
+els.menuButton.addEventListener('click', () =>
+  setMenu(!els.appShell.classList.contains('menu-open'))
+);
+els.scrim.addEventListener('click', () => setMenu(false));
+
+[...els.navItems, ...els.tabs].forEach((item) => {
   item.addEventListener('click', () => {
+    if (item.dataset.view === 'more') return setMenu(true);
     state.view = item.dataset.view;
     state.currentGroupId = null;
     state.groupDetail = null;
@@ -1465,6 +1693,10 @@ document.addEventListener('change', (event) => {
 
 document.addEventListener('submit', (event) => {
   const target = event.target;
+  if (target.classList.contains('js-settings-form')) {
+    event.preventDefault();
+    return guardedSave(saveSettings, target);
+  }
   if (target.classList.contains('js-dm-allow-form')) {
     event.preventDefault();
     return guardedSave(createAllowedDm, target);
@@ -1491,18 +1723,20 @@ document.addEventListener('click', (event) => {
     event.preventDefault();
     showDms();
   }
+  if (target.classList.contains('js-telegram-pair')) {
+    event.preventDefault();
+    api('/api/telegram/pair', { method: 'POST', body: '{}' })
+      .then((pairing) => {
+        const out = document.querySelector('.js-telegram-pair-out');
+        out.innerHTML = `<a href="${escapeHtml(pairing.url)}" rel="noopener" target="_blank">Open in Telegram</a> (works once, 10 min)`;
+      })
+      .catch((err) => setStatus(err.message, 'error'));
+  }
   if (target.classList.contains('js-builtin-tool-group')) {
     event.preventDefault();
     guardedSave(saveBuiltinToolGroup, target);
   }
 });
 
-if (state.token) {
-  refresh().catch(() => {
-    sessionStorage.removeItem('wpbot_admin_token');
-    state.token = '';
-    showApp(false);
-  });
-} else {
-  showApp(false);
-}
+// A valid session cookie (from a one-time login link) opens the panel straight away.
+refresh().catch(() => showApp(false));

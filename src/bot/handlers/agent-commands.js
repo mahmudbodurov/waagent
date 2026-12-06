@@ -111,7 +111,7 @@ async function handleSessions(sock, from, msg, cmd, text, sender, scopeKey, isGr
       from,
       {
         text: session
-          ? `🧹 New session checkpoint #${session.id} started. History now starts from ${formatLocalTime(session.startedAt)} Asia/Baku. Previous history was kept; use !sessions and !session <id> to switch back.`
+          ? `🧹 New session checkpoint #${session.id} started. History and chat memory now start from ${formatLocalTime(session.startedAt)} Asia/Baku. Previous context was kept; use !sessions and !session <id> to switch back.`
           : 'Session checkpoint was not created.'
       },
       { quoted: msg }

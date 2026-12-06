@@ -7,6 +7,7 @@ const { clearStickerCache } = require('../../stickers');
 const { mcpManager } = require('../../mcp/mcp-client');
 const {
   providerDisplayName,
+  providerChoiceError,
   sendProviderModelSelection,
   parseModelCommand,
   parseDeepSeekThinkingCommand,
@@ -61,7 +62,7 @@ async function handleHelp(sock, from, msg) {
 📜 !sessions / !session <id> — list or switch checkpoints
 🧩 !skills — list reusable playbooks
 📊 !usage [all/provider/24h] — token metrics
-💬 !ask <question> — ask AI about chat context
+💬 !ask <question> — ask AI about chat context or your feeds ("what's new on X?")
 📷 !describe [prompt] — analyze image
 🎤 !transcribe — transcribe voice note
 🎭 !mood — group vibe check
@@ -87,6 +88,12 @@ async function handleHelp(sock, from, msg) {
 👁️ !bot read — toggle read receipts
 ⌨️ !bot typing — toggle typing indicator
 🎭 !bot persona — show/set bot personality
+📰 !feed — follow X / LinkedIn / Facebook / RSS (admins change, everyone reads)
+   !feed list / !feed check — sources / last 24h
+   !feed add x @name @name2 / !feed add rss <url>
+   !feed add x https://x.com/i/lists/<id>
+   !feed notify <id> on|off / !feed remove <id>
+   !feed guide linkedin|facebook|x|email
 🔌 !mcp list — list MCP servers
 🔧 !mcp tools — list MCP tools
 
@@ -311,6 +318,11 @@ async function handleBotModel(sock, from, msg, cmd, text, sender, gc) {
       await sock.sendMessage(from, { text: '⛔ Only admin.' }, { quoted: msg });
       return true;
     }
+    const modelError = providerChoiceError(parsed.provider, parsed.model);
+    if (modelError) {
+      await sock.sendMessage(from, { text: modelError }, { quoted: msg });
+      return true;
+    }
     gc.provider = parsed.provider;
     if (parsed.model) {
       if (!gc.models) gc.models = {};
@@ -344,6 +356,11 @@ async function handleBotProvider(sock, from, msg, cmd, text, sender, gc) {
     }
     if (!isGroupAdmin(from, sender)) {
       await sock.sendMessage(from, { text: '⛔ Only admin.' }, { quoted: msg });
+      return true;
+    }
+    const providerError = providerChoiceError(provider, gc.models?.[provider]);
+    if (providerError) {
+      await sock.sendMessage(from, { text: providerError }, { quoted: msg });
       return true;
     }
     gc.provider = provider;
