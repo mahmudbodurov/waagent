@@ -151,10 +151,22 @@ const telegramSock = {
     });
     let last = media;
     const text = content.text || (!media ? content.caption || mediaLabel(content) : '');
-    for (const part of splitText(text)) {
+    const parts = splitText(text);
+    for (const [i, part] of parts.entries()) {
+      const buttons =
+        content.choice && i === parts.length - 1
+          ? {
+              reply_markup: {
+                inline_keyboard: content.choice.options.map((option, index) => [
+                  { text: option.slice(0, 60), callback_data: `ch:${content.choice.id}:${index}` }
+                ])
+              }
+            }
+          : {};
       last = await call('sendMessage', {
         chat_id: chatId,
         text: part,
+        ...buttons,
         link_preview_options: { is_disabled: false },
         ...(replyTo && !media
           ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } }
@@ -206,7 +218,29 @@ function setOwner(id) {
 
 const reply = (chatId, text) => call('sendMessage', { chat_id: chatId, text }).catch(() => {});
 
+/** A tap on a choice button (see src/choices.js). */
+async function handleCallbackQuery(query) {
+  const match = /^ch:([a-f0-9]+):(\d+)$/.exec(query.data || '');
+  await call('answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
+  if (!match || !query.from || query.from.is_bot) return;
+  const chatId = query.message?.chat?.id;
+  if (chatId && query.message?.message_id) {
+    await call('editMessageReplyMarkup', {
+      chat_id: chatId,
+      message_id: query.message.message_id,
+      reply_markup: { inline_keyboard: [] }
+    }).catch(() => {});
+  }
+  await require('../choices').resolveChoice(
+    match[1],
+    Number(match[2]),
+    tgJid(String(query.from.id)),
+    telegramSock
+  );
+}
+
 async function handleUpdate(update) {
+  if (update.callback_query) return handleCallbackQuery(update.callback_query);
   const message = update.message;
   if (!message?.from || message.from.is_bot) return;
   const chatId = message.chat.id;
@@ -258,7 +292,11 @@ async function pollLoop() {
     try {
       const updates = await call(
         'getUpdates',
-        { offset: state.offset, timeout: POLL_TIMEOUT_S, allowed_updates: ['message'] },
+        {
+          offset: state.offset,
+          timeout: POLL_TIMEOUT_S,
+          allowed_updates: ['message', 'callback_query']
+        },
         { timeoutMs: (POLL_TIMEOUT_S + 10) * 1000 }
       );
       backoff = 1000;

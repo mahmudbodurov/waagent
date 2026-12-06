@@ -20,6 +20,10 @@ function sentMessage(jid, text, id) {
 
 /** A short text stand-in for media a channel cannot show. */
 function mediaLabel(content) {
+  if (content.poll) {
+    const { choiceText } = require('../choices');
+    return choiceText(content.poll.name, content.poll.values || []);
+  }
   if (content.document) return `📎 ${content.fileName || 'file'}`;
   if (content.audio) return '🔊 audio';
   if (content.video) return '🎬 video';

@@ -376,6 +376,117 @@ class SelfDevManager {
     });
   }
 
+  /**
+   * Self-development from chat: rebuilds the dev worktree from the live checkout's HEAD, lets the
+   * coding agent edit it, commits and validates (tests, lint, smoke). Nothing changes in the live
+   * checkout until applyChange() is called after the owner approves.
+   */
+  async proposeChange(goal) {
+    const cleanGoal = oneLine(goal);
+    if (!cleanGoal) throw new Error('Development goal is required.');
+    const baseCommit = await this.getHead(this.rootDir);
+    if (fs.existsSync(this.devWorktreePath)) {
+      await this.git(['worktree', 'remove', '--force', this.devWorktreePath]);
+    }
+    await this.git(['worktree', 'prune']);
+    fs.mkdirSync(path.dirname(this.devWorktreePath), { recursive: true });
+    assertOk(
+      await this.git(['worktree', 'add', '-B', this.devBranch, this.devWorktreePath, baseCommit]),
+      'git worktree add'
+    );
+    const modules = path.join(this.rootDir, 'node_modules');
+    const devModules = path.join(this.devWorktreePath, 'node_modules');
+    if (fs.existsSync(modules) && !fs.existsSync(devModules)) fs.symlinkSync(modules, devModules);
+
+    const commandParts = splitCommand(this.editCommand);
+    if (commandParts.length === 0) throw new Error('SELF_DEV_EDIT_COMMAND is empty.');
+    const editResult = await this.run(commandParts[0], commandParts.slice(1), {
+      cwd: this.devWorktreePath,
+      input: this.buildEditPrompt(cleanGoal),
+      timeoutMs: 30 * 60 * 1000
+    });
+    if (editResult.code !== 0) {
+      throw new Error(
+        `the coding agent failed: ${[editResult.stderr, editResult.stdout].filter(Boolean).join('\n').trim().slice(-800)}`
+      );
+    }
+    const status = assertOk(
+      await this.git(['status', '--porcelain'], this.devWorktreePath),
+      'git status'
+    ).stdout.trim();
+    if (!status)
+      return { changed: false, baseCommit, summary: oneLine(editResult.stdout).slice(-600) };
+
+    assertOk(await this.git(['add', '-A'], this.devWorktreePath), 'git add');
+    assertOk(
+      await this.git(['commit', '-m', `self-dev: ${cleanGoal.slice(0, 72)}`], this.devWorktreePath),
+      'git commit'
+    );
+    const devCommit = await this.getHead(this.devWorktreePath);
+    const diffStat = (
+      await this.git(['diff', '--stat', `${baseCommit}..${devCommit}`], this.devWorktreePath)
+    ).stdout.trim();
+    this.stateStore.save({
+      devCommit,
+      status: 'validating',
+      healthResult: 'validation running',
+      failureReason: null
+    });
+    try {
+      await this.validateDevCommit(devCommit);
+    } catch (err) {
+      this.stateStore.save({
+        devCommit,
+        status: 'failed',
+        healthResult: 'failed',
+        failureReason: err.message
+      });
+      return {
+        changed: true,
+        valid: false,
+        baseCommit,
+        devCommit,
+        diffStat,
+        error: err.message.slice(-800)
+      };
+    }
+    this.stateStore.save({
+      devCommit,
+      status: 'dev_validated',
+      healthResult: 'passed',
+      failureReason: null,
+      validatedAt: this.now()
+    });
+    return {
+      changed: true,
+      valid: true,
+      baseCommit,
+      devCommit,
+      diffStat,
+      summary: oneLine(editResult.stdout).slice(-600)
+    };
+  }
+
+  /** Fast-forwards the live checkout to an approved dev commit. The caller restarts the bot. */
+  async applyChange(devCommit) {
+    const dirty = assertOk(
+      await this.git(['status', '--porcelain', '--untracked-files=no']),
+      'git status'
+    ).stdout.trim();
+    if (dirty) throw new Error('the live checkout has uncommitted changes; not applying.');
+    const previous = await this.getHead(this.rootDir);
+    assertOk(await this.git(['merge', '--ff-only', devCommit]), 'git merge --ff-only');
+    return this.stateStore.save({
+      stableCommit: devCommit,
+      previousStableCommit: previous,
+      devCommit,
+      status: 'stable',
+      healthResult: 'applied by owner',
+      failureReason: null,
+      promotedAt: this.now()
+    });
+  }
+
   async checkDevHeadForPromotion() {
     if (!fs.existsSync(this.devWorktreePath)) return this.stateStore.get();
     const devCommit = await this.getHead(this.devWorktreePath);

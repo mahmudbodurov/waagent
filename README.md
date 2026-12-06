@@ -499,7 +499,8 @@ TOOL_SELECTOR_CACHE_TTL_MS=60000
 SELF_DEV_WORKTREE_PATH=./.kernels/dev-wpbot
 SELF_DEV_BRANCH=self-dev/kernel
 SELF_DEV_RELEASE_PATH=./.kernel-release.json
-SELF_DEV_EDIT_COMMAND=codex exec --sandbox workspace-write --full-auto --skip-git-repo-check -
+# default: Claude Code (claude -p) when installed, otherwise Codex
+SELF_DEV_EDIT_COMMAND=
 SELF_DEV_RESTART_COMMAND=
 SELF_DEV_AUTO_PROMOTE=true
 SELF_DEV_WATCH_INTERVAL_MS=60000
@@ -587,6 +588,8 @@ Owner-only DM commands:
 !bot kernel rollback
 !bot kernel reset-dev
 ```
+
+**From chat (owner only):** point out a bug or ask the bot to improve itself. The `improve_own_code` tool rebuilds the dev worktree from the live checkout, lets the coding agent edit it, runs the same checks, then sends a summary and an _Apply and restart / Discard_ poll (Telegram: buttons). Nothing goes live until you pick Apply; then the live checkout is fast-forwarded and the bot restarts. The owner can also say "restart yourself" (`restart_bot`) or "sleep for 10 hours" (`sleep_bot`, or `!bot sleep 10h`; wake early with `!bot wake`). The bot can ask you to pick between options with `ask_choice` (WhatsApp poll, Telegram buttons, numbered list in web chat).
 
 `!bot kernel develop <goal>` creates or reuses `SELF_DEV_WORKTREE_PATH`, runs `SELF_DEV_EDIT_COMMAND` in that worktree, commits changes there, then validates with `npm test`, `npm run lint`, and `node scripts/kernel-smoke.js`. Promotion writes `SELF_DEV_RELEASE_PATH`; configure `SELF_DEV_RESTART_COMMAND` if your process manager should restart production after a promoted or rolled-back release pointer.
 

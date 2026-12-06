@@ -273,9 +273,20 @@ const ADMIN_UI_PORT = Number(process.env.ADMIN_UI_PORT || 8787);
 const SELF_DEV_WORKTREE_PATH = process.env.SELF_DEV_WORKTREE_PATH || './.kernels/dev-wpbot';
 const SELF_DEV_BRANCH = process.env.SELF_DEV_BRANCH || 'self-dev/kernel';
 const SELF_DEV_RELEASE_PATH = process.env.SELF_DEV_RELEASE_PATH || './.kernel-release.json';
-const SELF_DEV_EDIT_COMMAND =
-  process.env.SELF_DEV_EDIT_COMMAND ||
-  'codex exec --sandbox workspace-write --full-auto --skip-git-repo-check -';
+// The coding agent for self-development (prompt on stdin, cwd = the dev worktree). Claude Code
+// is used when it is installed, otherwise Codex.
+function defaultSelfDevEditCommand() {
+  const fs = require('fs');
+  const path = require('path');
+  const dirs = [
+    ...String(process.env.PATH || '').split(path.delimiter),
+    path.join(require('os').homedir(), '.local', 'bin')
+  ];
+  const claude = dirs.map((d) => path.join(d, 'claude')).find((p) => p && fs.existsSync(p));
+  if (claude) return `"${claude}" -p --permission-mode acceptEdits`;
+  return 'codex exec --sandbox workspace-write --full-auto --skip-git-repo-check -';
+}
+const SELF_DEV_EDIT_COMMAND = process.env.SELF_DEV_EDIT_COMMAND || defaultSelfDevEditCommand();
 const SELF_DEV_RESTART_COMMAND = process.env.SELF_DEV_RESTART_COMMAND || '';
 const SELF_DEV_AUTO_PROMOTE = !disabledEnv(process.env.SELF_DEV_AUTO_PROMOTE || 'true');
 const SELF_DEV_WATCH_INTERVAL_MS = Math.min(

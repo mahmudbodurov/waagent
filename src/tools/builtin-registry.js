@@ -63,6 +63,7 @@ const BUILTIN_TOOL_GROUPS = [
     description: 'Waits, reminders, scheduled messages, and product/market watches.',
     tools: [
       'wait',
+      'ask_choice',
       'create_scheduled_message',
       'create_scheduled_task',
       'create_recurring_task',

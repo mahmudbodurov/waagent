@@ -151,6 +151,51 @@ const INTENT_HINTS = [
     ]
   },
   {
+    names: ['sleep_bot'],
+    terms: [
+      'sleep',
+      'turn off',
+      'shut down',
+      'söndür',
+      'sondur',
+      'yat',
+      'sus',
+      'saatlıq',
+      'saatliq'
+    ]
+  },
+  {
+    names: ['improve_own_code'],
+    terms: [
+      'self-fix',
+      'improve yourself',
+      'fix yourself',
+      'your code',
+      'own code',
+      'öz kodunu',
+      'oz kodunu',
+      'özünü düzəlt',
+      'ozunu duzelt',
+      'develop',
+      'irad'
+    ]
+  },
+  {
+    names: ['ask_choice'],
+    terms: [
+      'poll',
+      'sorğu',
+      'sorgu',
+      'seçim',
+      'secim',
+      'icazə',
+      'icaze',
+      'buttons',
+      'düymə',
+      'duyme'
+    ]
+  },
+  {
     names: ['restart_bot'],
     terms: ['restart', 'reboot', 'crash', 'yenidən başlat', 'yeniden baslat', 'restart et', 'özünü']
   },

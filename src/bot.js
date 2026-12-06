@@ -70,6 +70,9 @@ const { getSecondaryOpinion } = require('./services/gemini');
 const reasonixService = require('./services/reasonix');
 const { startChannels } = require('./channels');
 const { routerSock, registerChannel } = require('./channels/router');
+const { registerChoiceHandler, handlePollVote, maybeResolveChoiceReply } = require('./choices');
+const { maybeHandleSleep } = require('./bot/sleep-mode');
+const { applySelfDevChoice, chatChoiceHandler } = require('./tools/executor/control-handlers');
 const { resolveScheduledChatJid } = require('./scheduled-delivery');
 
 if (!fs.existsSync(GROUPS_DIR)) fs.mkdirSync(GROUPS_DIR, { recursive: true });
@@ -206,6 +209,8 @@ function notifyReasonixDone(session) {
 
 /** Starts every enabled channel (BOT_CHANNELS); WhatsApp is optional. */
 async function startAllChannels() {
+  registerChoiceHandler('chat', chatChoiceHandler(handleIncomingMessages));
+  registerChoiceHandler('self_dev_apply', (ctx) => applySelfDevChoice(ctx));
   reasonixService.setOnSessionComplete(notifyReasonixDone);
   const channels = await startChannels({
     onMessages: handleIncomingMessages,
@@ -228,9 +233,22 @@ async function handleIncomingMessages(sock, { messages, type }) {
   for (const msg of messages) {
     if (msg.key.fromMe) continue;
     if (msg.message?.protocolMessage) continue;
+    if (msg.message?.pollUpdateMessage) {
+      await handlePollVote(sock, msg).catch((err) =>
+        logger.error(`[CHOICE] Poll vote failed: ${err.message}`)
+      );
+      continue;
+    }
     const text = getTextFromMessageContent(msg.message);
     const msgId = msg.key.id;
     if (await maybeBlockSecretMessage(sock, msg, text)) continue;
+    {
+      const chatJid = msg.key.remoteJid;
+      const voter = msg.key.participant || chatJid;
+      if (await maybeHandleSleep(sock, chatJid, text, isOwnerNumber(voter))) continue;
+      if (type === 'notify' && (await maybeResolveChoiceReply(sock, chatJid, voter, text)))
+        continue;
+    }
 
     // Edit detection for append messages
     if (type === 'append' && seenMsgIds.has(msgId)) {

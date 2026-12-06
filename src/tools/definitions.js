@@ -1811,6 +1811,61 @@ const LLM_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'sleep_bot',
+      description:
+        'Owner-only: switch the bot off (sleep) for some hours; it ignores all messages until then or until the owner sends "!bot wake". Use when the owner asks you to turn off, stop, go quiet or sleep for a while.',
+      parameters: {
+        type: 'object',
+        properties: {
+          hours: { type: 'number', description: 'How long to sleep, in hours (e.g. 1, 10, 0.5).' },
+          reason: { type: 'string', description: 'Short reason, written to the log.' }
+        },
+        required: ['hours']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ask_choice',
+      description:
+        'Ask the user to pick one option: sends a WhatsApp poll, Telegram buttons or a numbered list. Use for yes/no permission questions or when the user should choose between a few options. The pick comes back as their next message.',
+      parameters: {
+        type: 'object',
+        properties: {
+          question: { type: 'string', description: 'The question, short.' },
+          options: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '2-12 short options, e.g. ["Yes", "No"].'
+          }
+        },
+        required: ['question', 'options']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'improve_own_code',
+      description:
+        "Owner-only: change this bot's own source code. A coding agent edits a separate copy, tests run, then the owner gets an Apply / Discard choice; nothing goes live without approval. Use whenever the owner points out a bug or missing feature in the bot, asks you to improve or fix yourself, or to add a capability.",
+      parameters: {
+        type: 'object',
+        properties: {
+          goal: {
+            type: 'string',
+            description:
+              'What to change, in English, with the details and examples from the conversation.'
+          }
+        },
+        required: ['goal']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'restart_bot',
       description:
         'Owner-only: restart this bot process (it exits and the service manager starts it again in under a minute). Use it when the owner asks you to restart, reload settings or reconnect MCP servers, or to test crash recovery. Do not refuse such an owner request.',
