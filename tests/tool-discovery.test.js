@@ -62,6 +62,22 @@ const {
   );
   assert.ok(media.tools.some((tool) => getToolName(tool) === 'generate_image'));
 
+  const fakeMcp = ['fs_create_directory', 'playwright_browser_find', 'sys_info', 'x1', 'x2'].map(
+    (name) => ({ type: 'function', function: { name, description: 'mcp tool', parameters: {} } })
+  );
+  const poll = discoverToolsForRequest(
+    {
+      query: 'Create a poll in this chat with options tea and coffee',
+      categories: ['mcp'],
+      limit: 5
+    },
+    { allTools: [...LLM_TOOLS, ...fakeMcp] }
+  );
+  assert.ok(
+    poll.tools.some((tool) => getToolName(tool) === 'ask_choice'),
+    'an intent hint wins over a wrong category'
+  );
+
   const content = formatDiscoveryResult(weather);
   assert.match(content, /Discovered tools now available/);
   assert.doesNotMatch(content, /parameters/i, 'discovery result should not paste full schemas');

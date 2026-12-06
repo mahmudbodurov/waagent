@@ -84,8 +84,10 @@ function scoreTool(tool, args) {
   let score = 0;
   if (categories.size > 0 && categories.has(toolCategory(tool))) score += 500;
 
+  // An intent hint from the query outranks the category filter: models sometimes pass the wrong
+  // category (e.g. "mcp" for a poll), and the matching built-in tool must still be offered.
   const hintedNames = hintedToolNames(args.query || args.need || args.goal || '');
-  if (hintedNames.has(name)) score += 400;
+  if (hintedNames.has(name)) score += 1000;
 
   const terms = tokenize(args.query || args.need || args.goal || '');
   if (terms.length === 0) return score;
