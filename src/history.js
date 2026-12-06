@@ -1275,6 +1275,19 @@ async function buildAgentContextBlockAsync(scope, prompt = '', options = {}) {
   return formatAgentContextBlock(factDirections, memories, skills);
 }
 
+const BAKU_OFFSET_MS = 4 * 60 * 60 * 1000;
+
+/** Moves a timestamp forward to the next Monday-Friday (Asia/Baku, no DST) at the same clock time. */
+function skipWeekend(ms) {
+  let value = ms;
+  for (let i = 0; i < 3; i++) {
+    const day = new Date(value + BAKU_OFFSET_MS).getUTCDay();
+    if (day !== 0 && day !== 6) break;
+    value += 24 * 60 * 60 * 1000;
+  }
+  return value;
+}
+
 function normalizeScheduledRecurrence(options = {}) {
   const recurrenceIntervalSeconds = Number(
     options.recurrenceIntervalSeconds || options.intervalSeconds || options.interval_seconds
@@ -1289,7 +1302,8 @@ function normalizeScheduledRecurrence(options = {}) {
     recurrenceLimit:
       Number.isFinite(recurrenceLimit) && recurrenceLimit > 0 ? Math.trunc(recurrenceLimit) : null,
     recurrenceUntil:
-      Number.isFinite(recurrenceUntil) && recurrenceUntil > 0 ? Math.trunc(recurrenceUntil) : null
+      Number.isFinite(recurrenceUntil) && recurrenceUntil > 0 ? Math.trunc(recurrenceUntil) : null,
+    recurrenceWeekdaysOnly: options.weekdaysOnly ? 1 : 0
   };
 }
 
@@ -1302,8 +1316,9 @@ function createScheduledJob(chatKey, type, message, fireAt, sender = '', options
     .prepare(
       `INSERT INTO scheduled_jobs
              (chatKey, type, message, sender, fireAt, status, createdAt, updatedAt,
-              recurrenceIntervalSeconds, recurrenceCount, recurrenceLimit, recurrenceUntil)
-             VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, 0, ?, ?)`
+              recurrenceIntervalSeconds, recurrenceCount, recurrenceLimit, recurrenceUntil,
+              recurrenceWeekdaysOnly)
+             VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, 0, ?, ?, ?)`
     )
     .run(
       normalizeScope(chatKey),
@@ -1315,7 +1330,8 @@ function createScheduledJob(chatKey, type, message, fireAt, sender = '', options
       now,
       recurrence.recurrenceIntervalSeconds,
       recurrence.recurrenceLimit,
-      recurrence.recurrenceUntil
+      recurrence.recurrenceUntil,
+      recurrence.recurrenceWeekdaysOnly
     );
   return getScheduledJob(result.lastInsertRowid);
 }
@@ -1459,7 +1475,8 @@ function getScheduledJob(id) {
                     recurrenceIntervalSeconds,
                     recurrenceCount,
                     recurrenceLimit,
-                    recurrenceUntil
+                    recurrenceUntil,
+                    recurrenceWeekdaysOnly
              FROM scheduled_jobs
              WHERE id = ?`
     )
@@ -1487,7 +1504,8 @@ function listScheduledJobs(chatKey, options = {}) {
                         recurrenceIntervalSeconds,
                         recurrenceCount,
                         recurrenceLimit,
-                        recurrenceUntil
+                        recurrenceUntil,
+                        recurrenceWeekdaysOnly
                  FROM scheduled_jobs
                  WHERE (? = 'all' OR status = ?)
                  ORDER BY fireAt ASC, id ASC LIMIT ?`
@@ -1510,7 +1528,8 @@ function listScheduledJobs(chatKey, options = {}) {
                     recurrenceIntervalSeconds,
                     recurrenceCount,
                     recurrenceLimit,
-                    recurrenceUntil
+                    recurrenceUntil,
+                    recurrenceWeekdaysOnly
              FROM scheduled_jobs
              WHERE chatKey = ?
                AND (? = 'all' OR status = ?)
@@ -1537,7 +1556,8 @@ function getDueScheduledJobs(now = Date.now(), limit = 25) {
                     recurrenceIntervalSeconds,
                     recurrenceCount,
                     recurrenceLimit,
-                    recurrenceUntil
+                    recurrenceUntil,
+                    recurrenceWeekdaysOnly
              FROM scheduled_jobs
              WHERE status = 'pending'
                AND fireAt <= ?
@@ -1570,6 +1590,7 @@ function getNextRecurringFireAt(job, now = Date.now()) {
   while (nextFireAt <= now) {
     nextFireAt += intervalMs;
   }
+  if (job.recurrenceWeekdaysOnly) nextFireAt = skipWeekend(nextFireAt);
   const recurrenceUntil = Number(job.recurrenceUntil);
   if (Number.isFinite(recurrenceUntil) && recurrenceUntil > 0 && nextFireAt > recurrenceUntil) {
     return null;
@@ -2776,6 +2797,7 @@ function removeAllowedDmUser(identity) {
 }
 
 module.exports = {
+  skipWeekend,
   purgeAgentFactDirections,
   purgeScheduledJobs,
   removeAllowedDmUser,

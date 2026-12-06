@@ -28,7 +28,8 @@ const SCHEDULED_JOB_COLUMNS = [
   ['recurrenceIntervalSeconds', 'INTEGER'],
   ['recurrenceCount', 'INTEGER NOT NULL DEFAULT 0'],
   ['recurrenceLimit', 'INTEGER'],
-  ['recurrenceUntil', 'INTEGER']
+  ['recurrenceUntil', 'INTEGER'],
+  ['recurrenceWeekdaysOnly', 'INTEGER NOT NULL DEFAULT 0']
 ];
 
 const GROUP_CONFIG_COLUMNS = [

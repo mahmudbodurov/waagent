@@ -1159,6 +1159,11 @@ const LLM_TOOLS = [
             description:
               'Custom recurrence interval in seconds. Must be at least 60. Use this for every 5 minutes, every 2 hours, every 3 days, etc.'
           },
+          weekdays_only: {
+            type: 'boolean',
+            description:
+              'Skip Saturday and Sunday (Asia/Baku). Use with frequency daily for "every weekday" / "həftə içi".'
+          },
           delay_seconds: {
             type: 'number',
             description:

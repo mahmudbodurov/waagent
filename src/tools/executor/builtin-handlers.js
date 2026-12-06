@@ -36,6 +36,7 @@ const {
   upsertAgentSkill,
   setAgentSkillEnabled,
   createScheduledJob,
+  skipWeekend,
   listScheduledJobs,
   rescheduleScheduledJob,
   createWatcher,
@@ -1462,9 +1463,12 @@ async function createRecurringTaskTool(args, { gid, contextMessages }) {
   const repeatUntil = Number(args.repeat_until || args.recurrence_until);
   const delaySeconds = Number(args.delay_seconds);
   const now = Date.now();
-  const fireAt = resolveScheduledFireAt(args, contextMessages, now);
+  const weekdaysOnly = args.weekdays_only === true;
+  const rawFireAt = resolveScheduledFireAt(args, contextMessages, now);
+  const fireAt = rawFireAt && weekdaysOnly ? skipWeekend(rawFireAt) : rawFireAt;
   const params = {
     instruction,
+    weekdays_only: weekdaysOnly || undefined,
     frequency: args.frequency || undefined,
     interval_seconds: intervalSeconds || undefined,
     delay_seconds: Number.isFinite(delaySeconds) ? delaySeconds : undefined,
@@ -1491,10 +1495,11 @@ async function createRecurringTaskTool(args, { gid, contextMessages }) {
     const job = createScheduledJob(gid, 'recurring_task', instruction, fireAt, '', {
       recurrenceIntervalSeconds: intervalSeconds,
       recurrenceLimit: Number.isFinite(repeatLimit) && repeatLimit > 0 ? repeatLimit : null,
-      recurrenceUntil: Number.isFinite(repeatUntil) && repeatUntil > 0 ? repeatUntil : null
+      recurrenceUntil: Number.isFinite(repeatUntil) && repeatUntil > 0 ? repeatUntil : null,
+      weekdaysOnly
     });
     content = job
-      ? `Scheduled recurring task #${job.id} for ${formatLocalTime(job.fireAt)} Asia/Baku, every ${formatIntervalSeconds(intervalSeconds)}: ${job.message}`
+      ? `Scheduled recurring task #${job.id} for ${formatLocalTime(job.fireAt)} Asia/Baku, every ${formatIntervalSeconds(intervalSeconds)}${weekdaysOnly ? ', Monday-Friday only' : ''}: ${job.message}`
       : 'Recurring task was not created.';
   }
   persistToolResult(gid, 'create_recurring_task', content, params);
