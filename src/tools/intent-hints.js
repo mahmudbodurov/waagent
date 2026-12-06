@@ -87,6 +87,7 @@ const INTENT_HINTS = [
       'feed_setup_guide',
       'start_feed_setup',
       'list_feed_sources',
+      'read_mail',
       'remove_feed_source'
     ],
     terms: [
@@ -94,6 +95,12 @@ const INTENT_HINTS = [
       'gmail',
       'mailbox',
       'email',
+      'mail',
+      'məktub',
+      'mektub',
+      'inbox',
+      'maillər',
+      'mailler',
       'poçt',
       'linkedin',
       'facebook',

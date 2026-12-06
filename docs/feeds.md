@@ -89,7 +89,7 @@ and points to `!feed setup email`; in groups where it is admin it also deletes t
 ## Interfaces
 
 LLM tools (group `feeds`): `add_feed_source`, `import_x_following`, `feed_setup_guide`,
-`list_feed_sources`, `remove_feed_source`, `get_feed_updates`.
+`list_feed_sources`, `read_mail` (read-only: list, search or open messages in the connected mailbox; owner DM only), `remove_feed_source`, `get_feed_updates`.
 
 Commands:
 

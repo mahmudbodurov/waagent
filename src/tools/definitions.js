@@ -1553,6 +1553,27 @@ const LLM_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'read_mail',
+      description:
+        "Read the owner's connected mailbox (read-only, owner private chat only): list or search recent emails by sender, subject or text, or open one by uid. Use for 'what is in my mail', 'any email from X', 'unread emails'. Nothing is changed, deleted or sent.",
+      parameters: {
+        type: 'object',
+        properties: {
+          from: { type: 'string', description: 'Sender name or address to match.' },
+          subject: { type: 'string', description: 'Words in the subject.' },
+          text: { type: 'string', description: 'Words anywhere in the message body.' },
+          days: { type: 'number', description: 'How many days back to look (default 14).' },
+          unread_only: { type: 'boolean', description: 'Only unread messages.' },
+          limit: { type: 'number', description: 'Messages to list (default 8, max 15).' },
+          uid: { type: 'number', description: 'Open this one message in full (uid from a list).' }
+        },
+        required: []
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'remove_feed_source',
       description: 'Stop following a feed source by id.',
       parameters: {

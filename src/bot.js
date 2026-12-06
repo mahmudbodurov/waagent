@@ -233,6 +233,15 @@ async function handleIncomingMessages(sock, { messages, type }) {
   for (const msg of messages) {
     if (msg.key.fromMe) continue;
     if (msg.message?.protocolMessage) continue;
+    if (msg.message) {
+      const kinds = Object.keys(msg.message).filter((k) => k !== 'messageContextInfo');
+      if (kinds.length && !kinds.some((k) => /^(conversation|extendedTextMessage)$/.test(k))) {
+        logger.info(`[MSG] Non-text message in ${msg.key.remoteJid}: ${kinds.join(',')}`);
+      }
+      // Sticker packs wrap the sticker (e.g. animated ones with sound); read the inner one.
+      const wrapped = msg.message.lottieStickerMessage?.message;
+      if (wrapped?.stickerMessage) msg.message = wrapped;
+    }
     if (msg.message?.pollUpdateMessage) {
       await handlePollVote(sock, msg).catch((err) =>
         logger.error(`[CHOICE] Poll vote failed: ${err.message}`)

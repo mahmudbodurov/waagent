@@ -53,6 +53,55 @@ async function importXFollowingTool(args, { gid, sender }) {
   return toolResult(gid, 'import_x_following', feeds.formatImportResult(result), params);
 }
 
+async function readMailTool(args, { gid, sender }) {
+  const params = {
+    from: args.from,
+    subject: args.subject,
+    text: args.text,
+    days: args.days,
+    unread_only: args.unread_only === true,
+    limit: args.limit,
+    uid: args.uid
+  };
+  logger.info(`[LLM] Tool call: read_mail(${JSON.stringify(params).slice(0, 200)})`);
+  if (!isOwnerPrivateChat(gid, sender)) {
+    return toolResult(
+      gid,
+      'read_mail',
+      'Refused: the mailbox is private; only the bot owner can read it, in a private chat.',
+      params
+    );
+  }
+  const mailbox = require('../../feeds/mailbox');
+  if (!mailbox.isMailboxConfigured()) {
+    return toolResult(
+      gid,
+      'read_mail',
+      'No mailbox is connected. Offer the owner a setup link with start_feed_setup (kind email); never ask for the password in chat.',
+      params
+    );
+  }
+  try {
+    const messages = await mailbox.readMailbox({
+      from: args.from,
+      subject: args.subject,
+      text: args.text,
+      days: args.days,
+      unreadOnly: args.unread_only === true,
+      limit: args.limit,
+      uid: args.uid
+    });
+    return toolResult(
+      gid,
+      'read_mail',
+      mailbox.formatMessages(messages, { single: Boolean(args.uid) }),
+      params
+    );
+  } catch (err) {
+    return toolResult(gid, 'read_mail', `Could not read the mailbox: ${err.message}`, params);
+  }
+}
+
 async function feedSetupGuideTool(args, { gid }) {
   logger.info(`[LLM] Tool call: feed_setup_guide(${args.topic})`);
   const content =
@@ -182,6 +231,7 @@ module.exports = {
     import_x_following: importXFollowingTool,
     feed_setup_guide: feedSetupGuideTool,
     list_feed_sources: listFeedSourcesTool,
+    read_mail: readMailTool,
     remove_feed_source: removeFeedSourceTool,
     get_feed_updates: getFeedUpdatesTool
   }

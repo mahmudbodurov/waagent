@@ -40,6 +40,62 @@ async function convertToWebp(buf) {
   return t.toBuffer();
 }
 
+const SHEET_FRAMES = 6;
+const SHEET_CELL = 320;
+const sheetFrameCounts = new WeakMap();
+
+/** How many frames the image returned by downloadImageBuffer / readVideoMedia shows (1 = a still). */
+function framesInSheet(buffer) {
+  return (buffer && sheetFrameCounts.get(buffer)) || 1;
+}
+
+/** Puts several frames, in time order, on one image (3 per row) so a vision model sees the motion. */
+async function buildContactSheet(frames) {
+  const cols = frames.length <= 3 ? frames.length : 3;
+  const rows = Math.ceil(frames.length / cols);
+  const cells = await Promise.all(
+    frames.map((frame) =>
+      sharp(frame)
+        .resize(SHEET_CELL, SHEET_CELL, { fit: 'contain', background: '#ffffff' })
+        .png()
+        .toBuffer()
+    )
+  );
+  const sheet = await sharp({
+    create: {
+      width: cols * SHEET_CELL,
+      height: rows * SHEET_CELL,
+      channels: 3,
+      background: '#ffffff'
+    }
+  })
+    .composite(
+      cells.map((input, i) => ({
+        input,
+        left: (i % cols) * SHEET_CELL,
+        top: Math.floor(i / cols) * SHEET_CELL
+      }))
+    )
+    .png()
+    .toBuffer();
+  sheetFrameCounts.set(sheet, frames.length);
+  return sheet;
+}
+
+/** A still image of a sticker; an animated one becomes a sheet of evenly spaced frames. */
+async function stickerToImage(buf) {
+  const meta = await sharp(buf).metadata();
+  const pages = meta.pages || 1;
+  if (pages <= 1) return sharp(buf).png().toBuffer();
+  const count = Math.min(SHEET_FRAMES, pages);
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    const page = Math.min(pages - 1, Math.floor(((i + 0.5) * pages) / count));
+    frames.push(await sharp(buf, { page }).png().toBuffer());
+  }
+  return buildContactSheet(frames);
+}
+
 async function downloadImageBuffer(sock, msg) {
   const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
   const image = msg.message?.imageMessage || quoted?.imageMessage;
@@ -49,8 +105,8 @@ async function downloadImageBuffer(sock, msg) {
   const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
   const buf = Buffer.concat(chunks);
-  // Vision APIs reject animated WebP; send the sticker's first frame as PNG.
-  return sticker ? sharp(buf).png().toBuffer() : buf;
+  // Vision APIs reject animated WebP; send a PNG (animated stickers: a sheet of several frames).
+  return sticker ? stickerToImage(buf) : buf;
 }
 
 async function getAudioBuffer(sock, msg) {
@@ -97,13 +153,24 @@ async function downloadMediaFromMessage(sock, msg) {
 }
 
 const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
-let ffmpegAvailable;
+let ffmpegDir;
+
+/** Directory holding ffmpeg/ffprobe ('' = on PATH, null = missing). A launchd service has a short PATH. */
+function findFfmpegDir() {
+  if (ffmpegDir === undefined) {
+    ffmpegDir = null;
+    for (const dir of ['', '/opt/homebrew/bin/', '/usr/local/bin/', '/usr/bin/']) {
+      if (spawnSync(`${dir}ffmpeg`, ['-version'], { stdio: 'ignore' }).status === 0) {
+        ffmpegDir = dir;
+        break;
+      }
+    }
+  }
+  return ffmpegDir;
+}
 
 function hasFfmpeg() {
-  if (ffmpegAvailable === undefined) {
-    ffmpegAvailable = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
-  }
-  return ffmpegAvailable;
+  return findFfmpegDir() !== null;
 }
 
 /** The video (or round video note) sent in this message or the one it replies to. */
@@ -115,10 +182,37 @@ function getVideoMessage(msg) {
 
 function runFfmpeg(args) {
   return new Promise((resolve, reject) => {
-    execFile('ffmpeg', ['-y', '-loglevel', 'error', ...args], { timeout: 60000 }, (err) =>
-      err ? reject(err) : resolve()
+    execFile(
+      `${findFfmpegDir() || ''}ffmpeg`,
+      ['-y', '-loglevel', 'error', ...args],
+      { timeout: 60000 },
+      (err) => (err ? reject(err) : resolve())
     );
   });
+}
+
+function videoDurationSeconds(input) {
+  const out = spawnSync(
+    `${findFfmpegDir() || ''}ffprobe`,
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', input],
+    { encoding: 'utf8', timeout: 20000 }
+  );
+  const seconds = Number.parseFloat(String(out.stdout || '').trim());
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+}
+
+/** Evenly spaced frames across the video; falls back to one frame at the start. */
+async function extractVideoFrames(input, dir) {
+  const duration = videoDurationSeconds(input);
+  const count = duration < 1.5 ? 1 : SHEET_FRAMES;
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    const at = count === 1 ? 0 : (duration * (i + 0.5)) / count;
+    const out = path.join(dir, `frame${i}.jpg`);
+    await runFfmpeg(['-ss', at.toFixed(2), '-i', input, '-frames:v', '1', out]).catch(() => {});
+    if (fs.existsSync(out)) frames.push(fs.readFileSync(out));
+  }
+  return frames;
 }
 
 function thumbnailOf(video) {
@@ -145,10 +239,7 @@ async function readVideoMedia(msg) {
     for await (const chunk of stream) chunks.push(chunk);
     const input = path.join(dir, 'in.mp4');
     fs.writeFileSync(input, Buffer.concat(chunks));
-    const framePath = path.join(dir, 'frame.jpg');
-    await runFfmpeg(['-ss', '1', '-i', input, '-frames:v', '1', framePath]).catch(() =>
-      runFfmpeg(['-i', input, '-frames:v', '1', framePath])
-    );
+    const frames = await extractVideoFrames(input, dir);
     const audioPath = path.join(dir, 'audio.ogg');
     const audio = await runFfmpeg([
       '-i',
@@ -164,7 +255,9 @@ async function readVideoMedia(msg) {
     ])
       .then(() => fs.readFileSync(audioPath))
       .catch(() => null); // no audio track
-    const frame = fs.existsSync(framePath) ? fs.readFileSync(framePath) : thumbnail;
+    let frame = thumbnail;
+    if (frames.length === 1) [frame] = frames;
+    else if (frames.length > 1) frame = await buildContactSheet(frames).catch(() => frames[0]);
     return { frame, audio: audio && audio.length > 0 ? audio : null };
   } catch {
     return { frame: thumbnail, audio: null };
@@ -175,6 +268,10 @@ async function readVideoMedia(msg) {
 
 module.exports = {
   downloadFile,
+  framesInSheet,
+  buildContactSheet,
+  stickerToImage,
+  extractVideoFrames,
   getVideoMessage,
   readVideoMedia,
   hasFfmpeg,

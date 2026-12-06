@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const config = require('../config');
-const { downloadImageBuffer, readVideoMedia } = require('../media');
+const { downloadImageBuffer, readVideoMedia, framesInSheet } = require('../media');
 const { transcribeAudio } = require('./transcription');
 const { getCachedImageDescription, saveCachedImageDescription } = require('../history');
 const { logger } = require('../logger');
@@ -223,9 +223,12 @@ async function getImageDescription(sock, msg) {
   if (imageDescCache.has(msgKey)) return imageDescCache.get(msgKey);
   const imgBuf = await downloadImageBuffer(sock, msg);
   if (!imgBuf) return null;
+  const frames = framesInSheet(imgBuf);
   const desc = await analyzeImageWithCache(
     imgBuf,
-    'Describe this image concisely. Use the same language as any text in the image. Be factual and brief.'
+    frames > 1
+      ? `This is an animated sticker shown as ${frames} frames in time order (left to right, top to bottom). Describe what it shows and what happens in it, and any text. Use the same language as any text in it. Be factual and brief.`
+      : 'Describe this image concisely. Use the same language as any text in the image. Be factual and brief.'
   );
   rememberImageDescription(msgKey, desc);
   return desc;
@@ -240,15 +243,18 @@ async function getVideoDescription(sock, msg) {
   if (imageDescCache.has(msgKey)) return imageDescCache.get(msgKey);
   const media = await readVideoMedia(msg);
   if (!media) return null;
+  const frames = framesInSheet(media.frame);
   const frameDesc = media.frame
     ? await analyzeImageWithCache(
         media.frame,
-        'This is a still frame from a video. Describe it concisely: who or what is in it and any visible text. Be factual and brief.'
+        frames > 1
+          ? `This is a video shown as ${frames} frames in time order (left to right, top to bottom). Describe who or what is in it, what happens, and any visible text. Be factual and brief.`
+          : 'This is a still frame from a video. Describe it concisely: who or what is in it and any visible text. Be factual and brief.'
       ).catch(() => null)
     : null;
   const speech = media.audio ? await transcribeAudio(media.audio).catch(() => null) : null;
   const parts = [
-    `a video; ${frameDesc ? `a frame from it shows: ${frameDesc}` : 'its picture could not be read'}`
+    `a video; ${frameDesc ? `${frames > 1 ? 'it shows' : 'a frame from it shows'}: ${frameDesc}` : 'its picture could not be read'}`
   ];
   if (speech) parts.push(`speech in the video: "${speech}"`);
   else if (!media.audio) parts.push('the sound was not transcribed');

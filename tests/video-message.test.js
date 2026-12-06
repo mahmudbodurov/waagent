@@ -48,6 +48,26 @@ async function main() {
   assert.match(desc, /^a video; a frame from it shows: a man in uniform/);
   assert.match(desc, /sound was not transcribed/);
 
+  // Motion: an animated sticker becomes one sheet of several frames, a still stays a still.
+  const sharp = require('sharp');
+  const size = 32;
+  const frameColors = [0, 120, 240];
+  const raw = Buffer.concat(frameColors.map((v) => Buffer.alloc(size * size * 3, v)));
+  const animated = await sharp(raw, {
+    raw: { width: size, height: size * 3, channels: 3, pageHeight: size }
+  })
+    .webp({ loop: 0, delay: [100, 100, 100] })
+    .toBuffer();
+  const sheet = await media.stickerToImage(animated);
+  assert.strictEqual(media.framesInSheet(sheet), 3);
+  assert.strictEqual((await sharp(sheet).metadata()).width, 3 * 320);
+  const still = await media.stickerToImage(
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } })
+      .webp()
+      .toBuffer()
+  );
+  assert.strictEqual(media.framesInSheet(still), 1);
+
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log('ok - video messages');
 }

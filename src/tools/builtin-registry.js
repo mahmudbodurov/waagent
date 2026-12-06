@@ -89,6 +89,7 @@ const BUILTIN_TOOL_GROUPS = [
       'feed_setup_guide',
       'start_feed_setup',
       'list_feed_sources',
+      'read_mail',
       'remove_feed_source',
       'get_feed_updates'
     ]

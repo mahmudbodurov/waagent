@@ -298,6 +298,7 @@ Follow people and sources, then ask "what's new?" or get alerts when they post. 
 Everything works for free; the paid X API is optional.
 
 - **LinkedIn / Facebook / Instagram**: read from their notification emails over IMAP (read-only, owner DM only). There is no official API for reading other people's posts, and scraping is not supported. Send `!feed setup email`: the bot replies with a one-time link where you enter your address and an app password, then it follows every platform it finds in your mailbox.
+- **Reading mail**: once the mailbox is connected, ask the bot (owner DM) things like "any unread email?" or "mail from X". It uses the same credentials, read-only: nothing is marked read, moved, deleted or sent.
 - **X**: free through a self-hosted [RSSHub](rsshub/docker-compose.yml) (`RSSHUB_URL`), or the paid X API (`X_BEARER_TOKEN`). Follow accounts, X Lists, or import everyone you follow from your X data archive.
 - **RSS / Atom**: blogs, news, YouTube channels, Bluesky profiles (`https://bsky.app/profile/<handle>/rss`), Mastodon, Substack.
 
