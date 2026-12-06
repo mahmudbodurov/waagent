@@ -317,9 +317,20 @@ async function handleIncomingMessages(sock, { messages, type }) {
       }
     }
 
+    // Stickers are described when sent to the bot in a DM or when someone replies to one,
+    // not for every sticker posted in a group.
+    const hasSticker = !!(
+      msg.message?.extendedTextMessage?.contextInfo?.quotedMessage?.stickerMessage ||
+      (msg.message?.stickerMessage && !String(msg.key.remoteJid || '').endsWith('@g.us'))
+    );
+
     let imageDesc = '';
-    if (hasImage) {
-      imageDesc = (await getImageDescription(sock, msg)) || '';
+    if (hasImage || hasSticker) {
+      imageDesc =
+        (await getImageDescription(sock, msg).catch((err) => {
+          logger.error(`[VISION] ${err.message}`);
+          return null;
+        })) || 'the image could not be read: no vision provider is working right now';
     }
 
     const from = msg.key.remoteJid;

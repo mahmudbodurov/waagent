@@ -44,7 +44,14 @@ function callTtsApi(text, options = {}) {
         res.on('error', reject);
       }
     );
-    req.on('error', reject);
+    // Connection errors (ECONNREFUSED to both IPv4 and IPv6) arrive as an AggregateError with an empty message.
+    req.on('error', (err) =>
+      reject(
+        new Error(
+          `TTS server ${url.origin} is not reachable (${err.code || err.message || 'connection failed'}). Start the speech server or set TTS_API_URL.`
+        )
+      )
+    );
     req.on('timeout', () => {
       req.destroy();
       reject(new Error('TTS request timed out'));

@@ -256,6 +256,8 @@ Default playbooks include:
 - `security_review`
 - `backend_interview_trainer`
 
+The bot also learns on its own: after a successful task with several tool calls it asks its model whether the steps are a reusable procedure, and saves a new playbook (marked "(learned)") or improves an existing one. Personal data and secrets are refused, it runs at most once every 10 minutes, and `SKILL_LEARNING=off` turns it off. For self-diagnosis the owner can ask why something failed: the owner-only `read_bot_logs` tool reads the bot's recent errors and paused services.
+
 The bot can also create playbooks itself. Send a repo or docs URL and ask it to add it as a skill; it should read the source with web tools, distill the workflow, and save it with `save_playbook`.
 
 Example:
@@ -377,6 +379,9 @@ Create `.env` from `.env.example` and configure the providers you use. Only `OWN
 | `LLM_PRIVACY`                    | `no_training` (default), `zdr` or `off`. See "Data privacy" below.                                                                                                                |
 | `*_API_KEY`                      | Keys for LLM providers (Ollama, Gemini, DeepSeek, OpenCode) and tools (Serper, Brave, News API, GIPHY, AccuWeather).                                                              |
 | `SEARXNG_URL`                    | Optional self-hosted SearXNG used as a search fallback (see Quick Start).                                                                                                         |
+| `VISION_PROVIDERS`               | Order of image-understanding providers (default `ollama,openai,anthropic,grok,openrouter`); each needs its key and passes `LLM_PRIVACY`.                                          |
+| `STT_API_URL` / `TTS_API_URL`    | Speech server for voice notes (default `http://localhost:8880`).                                                                                                                  |
+| `SKILL_LEARNING`                 | `on` (default) or `off`. After a successful multi-step task the bot saves or improves a playbook itself.                                                                          |
 | `ADMIN_UI_*`                     | Web panel + web chat, opened with a one-time link. `ADMIN_UI_ACCESS`: list of `auto`, `tailscale`, `funnel`, `cloudflare`, `lan`, `local`. See "Admin web panel".                 |
 | `BOT_CHANNELS`                   | `whatsapp`, `telegram`, `web` (comma list; web is always on). See "Channels".                                                                                                     |
 | `TELEGRAM_BOT_TOKEN`             | Telegram bot from @BotFather; pair your account with `!bot telegram`. Saves `TELEGRAM_OWNER_ID`.                                                                                  |

@@ -133,6 +133,24 @@ const INTENT_HINTS = [
     terms: ['token', 'usage', 'cost', 'cache', 'inputtokens', 'outputtokens']
   },
   {
+    names: ['read_bot_logs'],
+    terms: [
+      'log',
+      'loglar',
+      'error',
+      'xəta',
+      'xeta',
+      'səbəb',
+      'sebeb',
+      'niyə işləmir',
+      'nie islemir',
+      'why',
+      'broken',
+      'diagnose',
+      'problem'
+    ]
+  },
+  {
     names: ['execute_command'],
     terms: ['shell', 'terminal', 'command', 'run command', 'execute', 'komanda']
   },

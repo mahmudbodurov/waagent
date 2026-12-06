@@ -1782,7 +1782,32 @@ const LLM_TOOLS = [
   //         },
   //     },
   // },
-  ...IOS_TOOLS
+  ...IOS_TOOLS,
+  {
+    type: 'function',
+    function: {
+      name: 'read_bot_logs',
+      description:
+        "Owner-only self-diagnosis: read this bot's own recent log lines (errors and warnings by default) and which external services are paused. Use it whenever a tool, image, voice note or provider failed, or the owner asks why something does not work, instead of guessing.",
+      parameters: {
+        type: 'object',
+        properties: {
+          level: {
+            type: 'string',
+            enum: ['error', 'warn', 'all'],
+            description:
+              'error = only errors, warn = errors and warnings (default), all = every line.'
+          },
+          query: {
+            type: 'string',
+            description: 'Optional text the lines must contain, e.g. VISION, TTS, IOS, MCP.'
+          },
+          lines: { type: 'number', description: 'How many lines to return (default 60, max 200).' }
+        },
+        required: []
+      }
+    }
+  }
 ];
 
 function buildToolUseInstruction() {

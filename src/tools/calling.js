@@ -349,7 +349,7 @@ async function callLLMWithToolsLocked(
   const agentContextBlock = gid ? await buildAgentContextBlockAsync(gid, prompt) : '';
 
   const userContent = prompt + buildToolDiscoveryInstruction() + agentContextBlock;
-  const loopContext = { prompt, temperature, gid, contextMessages };
+  const loopContext = { prompt, temperature, gid, contextMessages, toolResults: [] };
   await toolHooks.runOnLoopStart(loopContext);
   try {
     logger.info(
@@ -365,7 +365,7 @@ async function callLLMWithToolsLocked(
       role: 'user',
       content: userContent
     });
-    const allToolResults = [];
+    const allToolResults = loopContext.toolResults;
     const availableTools = getMergedTools(mcpManager.getMcpTools());
     let activeTools = getToolDiscoveryTools();
     // Cache results of read-only data tools within this loop so a model that

@@ -37,18 +37,16 @@ async function convertToWebp(buf) {
 }
 
 async function downloadImageBuffer(sock, msg) {
-  let stream;
-  if (msg.message?.imageMessage) {
-    stream = await downloadContentFromMessage(msg.message.imageMessage, 'image');
-  } else if (msg.message?.extendedTextMessage?.contextInfo?.quotedMessage?.imageMessage) {
-    stream = await downloadContentFromMessage(
-      msg.message.extendedTextMessage.contextInfo.quotedMessage.imageMessage,
-      'image'
-    );
-  } else return null;
+  const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+  const image = msg.message?.imageMessage || quoted?.imageMessage;
+  const sticker = !image && (msg.message?.stickerMessage || quoted?.stickerMessage);
+  if (!image && !sticker) return null;
+  const stream = await downloadContentFromMessage(image || sticker, image ? 'image' : 'sticker');
   const chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
-  return Buffer.concat(chunks);
+  const buf = Buffer.concat(chunks);
+  // Vision APIs reject animated WebP; send the sticker's first frame as PNG.
+  return sticker ? sharp(buf).png().toBuffer() : buf;
 }
 
 async function getAudioBuffer(sock, msg) {

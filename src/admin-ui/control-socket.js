@@ -24,11 +24,17 @@ function startControlSocket({ createLink }) {
       .catch((err) => conn.end(JSON.stringify({ ok: false, error: err.message })));
   });
   server.on('error', (err) => logger.warn(`[ADMIN_UI] control socket: ${err.message}`));
+  // The Unix socket is bound synchronously inside listen(), so the strict umask is restored
+  // right away. Restoring it later (in the callback) leaked 0177 into child processes started
+  // meanwhile (npx MCP servers), which then created cache folders they could not enter.
   const previousUmask = process.umask(0o177);
-  server.listen(socketPath, () => {
+  try {
+    server.listen(socketPath, () => {
+      if (process.platform !== 'win32') fs.chmodSync(socketPath, 0o600);
+    });
+  } finally {
     process.umask(previousUmask);
-    if (process.platform !== 'win32') fs.chmodSync(socketPath, 0o600);
-  });
+  }
   server.unref();
   const cleanup = () => {
     try {

@@ -51,6 +51,7 @@ const { discoverToolsForRequest, formatDiscoveryResult } = require('../discovery
 const { executeCommandTool } = require('./shell');
 const { feedToolHandlers } = require('./feed-handlers');
 const { iosToolHandlers } = require('./ios-handlers');
+const { diagnosticsToolHandlers } = require('./diagnostics-handlers');
 const { checkBlockedFilePaths } = require('./file-guard');
 const {
   WAIT_TOOL_MAX_MS,
@@ -133,7 +134,8 @@ function createBuiltinToolHandlers() {
     get_reasonix_result: getReasonixResultTool,
     approve_reasonix: approveReasonixTool,
     ...feedToolHandlers,
-    ...iosToolHandlers
+    ...iosToolHandlers,
+    ...diagnosticsToolHandlers
   };
 }
 
