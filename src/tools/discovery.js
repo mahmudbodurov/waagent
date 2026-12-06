@@ -82,7 +82,8 @@ function scoreTool(tool, args) {
 
   const categories = requestedCategories(args);
   let score = 0;
-  if (categories.size > 0 && categories.has(toolCategory(tool))) score += 500;
+  // Only a tie-breaker: models often pass a wrong category, so word matches must outweigh it.
+  if (categories.size > 0 && categories.has(toolCategory(tool))) score += 30;
 
   // An intent hint from the query outranks the category filter: models sometimes pass the wrong
   // category (e.g. "mcp" for a poll), and the matching built-in tool must still be offered.

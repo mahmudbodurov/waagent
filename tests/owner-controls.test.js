@@ -187,9 +187,9 @@ function encryptVote(option, { secret, pollMsgId, creator, voter }) {
     voterJid: OWNER,
     sock
   });
-  assert.strictEqual(
+  assert.match(
     dispatched[0].messages[0].message.conversation,
-    '[Answer to "Tea or coffee?"] Tea'
+    /^\[Poll vote\] I chose "Tea" in the poll "Tea or coffee\?"/
   );
 
   // --- self-development: edits a copy, applies only after approval

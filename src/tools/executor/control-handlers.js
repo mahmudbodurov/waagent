@@ -151,7 +151,7 @@ function chatChoiceHandler(dispatch) {
     const { incomingTextMessage } = require('../../channels/messages');
     const msg = incomingTextMessage({
       jid: record.jid,
-      text: `[Answer to "${record.question}"] ${option}`
+      text: `[Poll vote] I chose "${option}" in the poll "${record.question}". React to this one choice, speaking to me directly; nobody else voted for it.`
     });
     if (record.jid.endsWith('@g.us') && voterJid) msg.key.participant = voterJid;
     await dispatch(sock, { messages: [msg], type: 'notify' });

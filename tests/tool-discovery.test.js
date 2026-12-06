@@ -78,6 +78,29 @@ const {
     'an intent hint wins over a wrong category'
   );
 
+  const fsTools = ['read_text_file', 'read_multiple_files', 'list_directory', 'search_files'].map(
+    (name) => ({
+      type: 'function',
+      function: {
+        name: `fs_${name}`,
+        description: `Filesystem ${name.replace(/_/g, ' ')}`,
+        parameters: { type: 'object', properties: { path: {} } }
+      }
+    })
+  );
+  const readFile = discoverToolsForRequest(
+    {
+      query: 'Read file contents from allowed filesystem directory, specifically /repo/index.js',
+      categories: ['other'],
+      limit: 5
+    },
+    { allTools: [...LLM_TOOLS, ...fsTools] }
+  );
+  assert.ok(
+    readFile.tools.some((tool) => getToolName(tool) === 'fs_read_text_file'),
+    'a wrong category must not hide the file-reading tool'
+  );
+
   const content = formatDiscoveryResult(weather);
   assert.match(content, /Discovered tools now available/);
   assert.doesNotMatch(content, /parameters/i, 'discovery result should not paste full schemas');
